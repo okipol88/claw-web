@@ -97,6 +97,7 @@ enum ClawState
     ClawState_Dying,
     ClawState_HoldingRope,
     ClawState_Frozen,
+    ClawState_ObjectThrow,
     ClawState_Idle
 };
 
@@ -156,6 +157,10 @@ public:
 
     bool IsHoldingRope() { return m_State == ClawState_HoldingRope; }
 
+    bool CanGrabObject();
+    void BeginCarryingObject();
+    void EndCarryingObject(bool throwObject);
+
     void OnClawKilledEnemy(DamageType killDamageType, Actor* pKilledEnemyActor);
 
     // AnimationObserver API
@@ -174,6 +179,7 @@ private:
     bool IsAttackingOrShooting();
 
     bool m_bIsInBossFight;
+    bool m_CarryingObject = false;
 
     int m_TakeDamageDuration;
     int m_TakeDamageTimeLeftMs;

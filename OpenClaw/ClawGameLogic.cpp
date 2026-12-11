@@ -17,6 +17,11 @@
 #include "Engine/Physics/ClawPhysics.h"
 #include "Engine/GameApp/GameSaves.h"
 
+namespace
+{
+constexpr uint32 kThrowChargeMs = 3000;
+}
+
 ClawGameLogic::ClawGameLogic()
 {
     RegisterAllDelegates();
@@ -38,7 +43,13 @@ void ClawGameLogic::VChangeState(GameState newState)
     {
         EndGrab(false);
         for (const auto& flight : m_Throws)
-            if (auto actor = VGetActor(flight.actor).lock()) actor->SetCarriedOrThrown(false);
+        {
+            if (auto actor = VGetActor(flight.actor).lock())
+            {
+                actor->SetCarriedOrThrown(false);
+                actor->GetPhysicsComponent()->RestoreGravityScale();
+            }
+        }
         m_Throws.clear();
     }
     BaseGameLogic::VChangeState(newState);
@@ -49,7 +60,7 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     auto player = VGetActor(playerId).lock();
     if (!player || !IsRunning() || m_GameState != GameState_IngameRunning || m_Held) return;
     auto* claw = player->GetRawComponent<ClawControllableComponent>();
-    if (!claw || !claw->InPhysicsCapableState() || claw->IsActorFrozen() || claw->IsHoldingRope()) return;
+    if (!claw || !claw->CanGrabObject()) return;
 
     Point origin = player->GetPositionComponent()->GetPosition();
     bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
@@ -92,6 +103,7 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     auto held = VGetActor(m_Held).lock();
     m_Grabber = playerId;
     m_ChargeMs = 0;
+    claw->BeginCarryingObject();
     held->SetCarriedOrThrown(true);
     m_pPhysics->VDeactivate(m_Held);
     m_pPhysics->SetVelocity(m_Held, Point(0, 0));
@@ -115,16 +127,28 @@ void ClawGameLogic::EndGrab(bool launch)
     auto player = VGetActor(m_Grabber).lock();
     uint32 id = m_Held;
     m_Held = INVALID_ACTOR_ID;
+    auto* health = held ? held->GetRawComponent<HealthComponent>() : nullptr;
+    auto* claw = player ? player->GetRawComponent<ClawControllableComponent>() : nullptr;
+    const bool targetAlive = health && health->GetHealth() > 0;
+    launch = launch && targetAlive && claw && claw->CanGrabObject();
+    if (claw) claw->EndCarryingObject(launch);
     if (!held) return;
     held->SetCarriedOrThrown(false);
-    auto* health = held->GetRawComponent<HealthComponent>();
-    if (!health || health->GetHealth() <= 0) return;
+    if (!targetAlive) return;
     m_pPhysics->VActivate(id);
-    if (!launch || !player) return;
+    if (!launch) return;
 
-    bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
-    double charge = m_ChargeMs / 750.0;
-    m_pPhysics->SetVelocity(id, Point((left ? -1 : 1) * (4 + 5 * charge), -3 - 2 * charge));
+    const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
+    const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+    const double charge = double(m_ChargeMs) / kThrowChargeMs;
+    // Keep the lift similar at all charges. At full charge the throw travels
+    // about three times as far as a tap on level ground.
+    const double shortSpeed = isKeg ? 1.4 : 1.1;
+    const double horizontalSpeed = shortSpeed * (1.0 + 2.0 * charge);
+    // Approximate the clip's 0.28 s (keg) and 0.25 s (enemy) rise times.
+    m_pPhysics->VSetGravityScale(id, isKeg ? 3.0f : 2.7f);
+    m_pPhysics->SetVelocity(id, Point(left ? -horizontalSpeed : horizontalSpeed,
+                                     isKeg ? -8.2 : -6.6));
     held->SetCarriedOrThrown(true);
     m_Throws.push_back({id, m_Grabber});
 }
@@ -157,6 +181,7 @@ void ClawGameLogic::UpdateThrows()
         if (!hit) { ++it; continue; }
 
         actor->SetCarriedOrThrown(false);
+        actor->GetPhysicsComponent()->RestoreGravityScale();
         health->AddHealth(-1, DamageType_MeleeAttack, actor->GetPositionComponent()->GetPosition(), it->source);
         it = m_Throws.erase(it);
     }
@@ -171,12 +196,12 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
         auto player = VGetActor(m_Grabber).lock();
         auto held = VGetActor(m_Held).lock();
         auto* claw = player ? player->GetRawComponent<ClawControllableComponent>() : nullptr;
-        if (!claw || !held || !claw->InPhysicsCapableState() || claw->IsActorFrozen() ||
+        if (!claw || !held || !claw->CanGrabObject() ||
             held->GetRawComponent<HealthComponent>()->GetHealth() <= 0)
             EndGrab(false);
         else
         {
-            m_ChargeMs = (std::min)(750u, m_ChargeMs + msDiff);
+            m_ChargeMs = (std::min)(kThrowChargeMs, m_ChargeMs + msDiff);
             PositionHeldActor(player, held);
         }
     }

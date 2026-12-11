@@ -150,6 +150,31 @@ void ClawControllableComponent::VPostInit()
 
     m_pIdleQuotesSequence.reset(new PrimeSearch(m_IdleQuoteSoundList.size()));
 
+    // Reuse loaded animation frames, with neutral names and no ammo or sound
+    // events. The object throw is independent of the dynamite weapon.
+    for (const auto& clip : {std::make_pair("predynamite", "object-lift"),
+                             std::make_pair("postdynamite", "object-toss")})
+    {
+        if (auto source = m_pClawAnimationComponent->FindAnimation(clip.first))
+        {
+            auto frames = source->GetAnimFrames();
+            if (source->GetName() == "postdynamite")
+            {
+                auto release = std::find_if(frames.begin(), frames.end(),
+                    [](const AnimationFrame& frame) { return frame.hasEvent; });
+                if (release != frames.end()) frames.erase(frames.begin(), release);
+            }
+            for (size_t i = 0; i < frames.size(); ++i)
+            {
+                frames[i].idx = i;
+                frames[i].hasEvent = false;
+                frames[i].eventName.clear();
+            }
+            auto animation = Animation::CreateAnimation(frames, clip.second, m_pClawAnimationComponent);
+            if (animation) m_pClawAnimationComponent->AddAnimation(clip.second, animation);
+        }
+    }
+
     // No existing animation for the top-ladder climb...
     {
         std::vector<AnimationFrame> climbAnimFrames;
@@ -379,13 +404,27 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
 
     //LOG("State: " + ToStr((int)m_State));
 
+    if (m_State == ClawState_ObjectThrow && !m_bFrozen &&
+        m_pClawAnimationComponent->GetCurrentAnimationName() != "object-toss")
+    {
+        SetCurrentPhysicsState();
+    }
+
+    if (m_CarryingObject && InPhysicsCapableState() && !m_bFrozen &&
+        m_State != ClawState_Frozen && !IsHoldingRope() && !IsClimbing() &&
+        m_pClawAnimationComponent->FindAnimation("object-lift"))
+    {
+        m_pClawAnimationComponent->SetAnimation("object-lift");
+    }
+
     m_LastState = m_State;
 }
 
 // Interface for subclasses
 void ClawControllableComponent::VOnStartFalling()
 {
-    if (m_State == ClawState_JumpShooting ||
+    if (m_State == ClawState_ObjectThrow ||
+        m_State == ClawState_JumpShooting ||
         m_State == ClawState_JumpAttacking)
     {
         return;
@@ -421,7 +460,8 @@ void ClawControllableComponent::VOnLandOnGround(float fromHeight)
 
 void ClawControllableComponent::VOnStartJumping()
 {
-    if (m_State == ClawState_JumpShooting ||
+    if (m_State == ClawState_ObjectThrow ||
+        m_State == ClawState_JumpShooting ||
         m_State == ClawState_JumpAttacking ||
         m_bFrozen)
     {
@@ -449,7 +489,7 @@ bool ClawControllableComponent::VOnDirectionChange(Direction direction)
 
 void ClawControllableComponent::VOnStopMoving()
 {
-    if (m_State == ClawState_Shooting ||
+    if (m_State == ClawState_ObjectThrow || m_State == ClawState_Shooting ||
         m_State == ClawState_Idle ||
         IsDucking())
     {
@@ -458,20 +498,20 @@ void ClawControllableComponent::VOnStopMoving()
 
     if (m_pClawAnimationComponent->GetCurrentAnimationName() != "land")
     {
-        m_pClawAnimationComponent->SetAnimation("stand");
+        if (!m_CarryingObject) m_pClawAnimationComponent->SetAnimation("stand");
     }
-    
+
     m_State = ClawState_Standing;
 }
 
 void ClawControllableComponent::VOnRun()
 {
-    if (m_State == ClawState_Shooting ||
+    if (m_State == ClawState_ObjectThrow || m_State == ClawState_Shooting ||
         m_pClawAnimationComponent->GetCurrentAnimationName() == "land")
     {
         return;
     }
-    m_pClawAnimationComponent->SetAnimation("walk");
+    if (!m_CarryingObject) m_pClawAnimationComponent->SetAnimation("walk");
     m_LookingUpTime = 0;
     m_DuckingTime = 0;
     m_State = ClawState_Walking;
@@ -513,9 +553,39 @@ void ClawControllableComponent::VOnStopClimbing()
     m_pClawAnimationComponent->PauseAnimation();
 }
 
+bool ClawControllableComponent::CanGrabObject()
+{
+    return InPhysicsCapableState() && !m_bFrozen && !IsActorFrozen() &&
+           !IsHoldingRope() && !IsClimbing() && !IsAttackingOrShooting();
+}
+
+void ClawControllableComponent::BeginCarryingObject()
+{
+    m_CarryingObject = true;
+    if (m_pClawAnimationComponent->FindAnimation("object-lift"))
+        m_pClawAnimationComponent->SetAnimation("object-lift");
+}
+
+void ClawControllableComponent::EndCarryingObject(bool throwObject)
+{
+    m_CarryingObject = false;
+    if (!InPhysicsCapableState() || IsActorFrozen() || m_bFrozen ||
+        IsHoldingRope() || IsClimbing()) return;
+
+    if (throwObject && m_pClawAnimationComponent->FindAnimation("object-toss"))
+    {
+        m_pClawAnimationComponent->SetAnimation("object-toss");
+        m_State = ClawState_ObjectThrow;
+    }
+    else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift")
+    {
+        SetCurrentPhysicsState();
+    }
+}
+
 void ClawControllableComponent::OnAttack()
 {
-    if (IsAttackingOrShooting() ||
+    if (m_CarryingObject || IsAttackingOrShooting() ||
         m_State == ClawState_Climbing ||
         m_State == ClawState_TakingDamage ||
         m_State == ClawState_Frozen ||
@@ -590,7 +660,7 @@ void ClawControllableComponent::OnAttack()
 
 void ClawControllableComponent::OnFire(bool outOfAmmo)
 {
-    if (IsAttackingOrShooting() ||
+    if (m_CarryingObject || IsAttackingOrShooting() ||
         m_State == ClawState_Climbing ||
         m_State == ClawState_Dying || 
         m_State == ClawState_TakingDamage ||
@@ -733,7 +803,8 @@ void ClawControllableComponent::OnFireEnded()
 
 bool ClawControllableComponent::CanMove()
 {
-    if ((m_State == ClawState_Shooting && m_pClawAnimationComponent->GetCurrentAnimationName() != "predynamite") ||
+    if (m_State == ClawState_ObjectThrow ||
+        (m_State == ClawState_Shooting && m_pClawAnimationComponent->GetCurrentAnimationName() != "predynamite") ||
         m_State == ClawState_Attacking ||
         m_State == ClawState_Dying ||
         m_State == ClawState_DuckAttacking ||
@@ -806,6 +877,12 @@ void ClawControllableComponent::SetCurrentPhysicsState()
 void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, AnimationFrame* pLastFrame, AnimationFrame* pNewFrame)
 {
     const std::string animName = pAnimation->GetName();
+
+    if (animName == "object-lift" && pAnimation->IsAtLastAnimFrame())
+    {
+        pAnimation->Pause();
+        return;
+    }
 
     // Footstep feedback: a tiny buzz at the two foot-plant frames of the walk
     // cycle (~1/4 and ~3/4 through), computed from the frame count so it works
@@ -995,7 +1072,11 @@ void ClawControllableComponent::VOnAnimationFrameChanged(Animation* pAnimation, 
 void ClawControllableComponent::VOnAnimationLooped(Animation* pAnimation)
 {
     std::string animName = pAnimation->GetName();
-    if (pAnimation->GetName().find("death") != std::string::npos)
+    if (animName == "object-toss" && m_State == ClawState_ObjectThrow)
+    {
+        SetCurrentPhysicsState();
+    }
+    else if (animName.find("death") != std::string::npos)
     {
         shared_ptr<LifeComponent> pClawLifeComponent = MakeStrongPtr(m_pOwner->GetComponent<LifeComponent>());
         assert(pClawLifeComponent != nullptr);
@@ -1052,7 +1133,7 @@ void ClawControllableComponent::VOnAnimationLooped(Animation* pAnimation)
 
 bool ClawControllableComponent::IsAttackingOrShooting()
 {
-    if (m_State == ClawState_Shooting ||
+    if (m_State == ClawState_ObjectThrow || m_State == ClawState_Shooting ||
         m_State == ClawState_JumpShooting ||
         m_State == ClawState_DuckShooting ||
         m_State == ClawState_Attacking ||

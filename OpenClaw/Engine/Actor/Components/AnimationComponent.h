@@ -80,6 +80,7 @@ public:
     // API
     bool SetAnimation(const std::string& animationName);
     bool HasAnimation(std::string& animName);
+    std::shared_ptr<const Animation> FindAnimation(const std::string& name) const;
     void PauseAnimation();
     void ResumeAnimation();
     void ResetAnimation();

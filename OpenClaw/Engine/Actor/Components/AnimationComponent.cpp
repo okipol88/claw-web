@@ -284,6 +284,12 @@ bool AnimationComponent::HasAnimation(std::string& animName)
     return (_animationMap.count(animName) > 0);
 }
 
+std::shared_ptr<const Animation> AnimationComponent::FindAnimation(const std::string& name) const
+{
+    auto found = _animationMap.find(name);
+    return found == _animationMap.end() ? nullptr : found->second;
+}
+
 void AnimationComponent::PauseAnimation()
 {
     _currentAnimation->Pause();
