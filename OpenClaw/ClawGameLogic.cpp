@@ -125,6 +125,21 @@ void ClawGameLogic::PositionHeldActor(const StrongActorPtr& player, const Strong
     Point pos = player->GetPositionComponent()->GetPosition();
     pos.y -= (player->GetPhysicsComponent()->GetBodyHeight() +
               held->GetPhysicsComponent()->GetBodyHeight()) * 0.5;
+    auto* playerRender = player->GetRawComponent<ActorRenderComponent>();
+    auto* heldRender = held->GetRawComponent<ActorRenderComponent>();
+    if (playerRender && heldRender)
+    {
+        const SDL_Rect playerRect = playerRender->VGetPositionRect();
+        const SDL_Rect heldRect = heldRender->VGetPositionRect();
+        if (playerRect.w > 0 && heldRect.w > 0)
+        {
+            Point oldPosition = held->GetPositionComponent()->GetPosition();
+            const int playerCenter = playerRect.x + playerRect.w / 2;
+            const int heldCenter = heldRect.x + heldRect.w / 2;
+            pos.x = oldPosition.x + playerCenter - heldCenter;
+            pos.y = oldPosition.y + playerRect.y - (heldRect.y + heldRect.h);
+        }
+    }
     m_pPhysics->VSetPosition(held->GetGUID(), pos);
     held->GetPositionComponent()->SetPosition(pos);
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(held->GetGUID(), pos)));
