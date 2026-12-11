@@ -152,18 +152,12 @@ void ClawControllableComponent::VPostInit()
 
     // Reuse loaded animation frames, with neutral names and no ammo or sound
     // events. The object throw is independent of the dynamite weapon.
-    for (const auto& clip : {std::make_pair("predynamite", "object-lift"),
-                             std::make_pair("postdynamite", "object-toss")})
+    for (const auto& clip : {std::make_pair("lift", "object-lift"),
+                             std::make_pair("throw", "object-toss")})
     {
         if (auto source = m_pClawAnimationComponent->FindAnimation(clip.first))
         {
             auto frames = source->GetAnimFrames();
-            if (source->GetName() == "postdynamite")
-            {
-                auto release = std::find_if(frames.begin(), frames.end(),
-                    [](const AnimationFrame& frame) { return frame.hasEvent; });
-                if (release != frames.end()) frames.erase(frames.begin(), release);
-            }
             for (size_t i = 0; i < frames.size(); ++i)
             {
                 frames[i].idx = i;
@@ -414,7 +408,14 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         m_State != ClawState_Frozen && !IsHoldingRope() && !IsClimbing() &&
         m_pClawAnimationComponent->FindAnimation("object-lift"))
     {
-        m_pClawAnimationComponent->SetAnimation("object-lift");
+        const bool walking = m_State == ClawState_Walking;
+        const auto current = m_pClawAnimationComponent->GetCurrentAnimationName();
+        if (walking && m_pClawAnimationComponent->FindAnimation("liftwalk"))
+            m_pClawAnimationComponent->SetAnimation("liftwalk");
+        else if (!walking && current == "liftwalk")
+            m_pClawAnimationComponent->SetAnimation("object-lift");
+        else if (current != "object-lift" && current != "liftwalk")
+            m_pClawAnimationComponent->SetAnimation("object-lift");
     }
 
     m_LastState = m_State;
@@ -577,7 +578,8 @@ void ClawControllableComponent::EndCarryingObject(bool throwObject)
         m_pClawAnimationComponent->SetAnimation("object-toss");
         m_State = ClawState_ObjectThrow;
     }
-    else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift")
+    else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift" ||
+             m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk")
     {
         SetCurrentPhysicsState();
     }

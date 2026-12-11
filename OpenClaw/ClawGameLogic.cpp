@@ -105,6 +105,16 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     m_ChargeMs = 0;
     claw->BeginCarryingObject();
     held->SetCarriedOrThrown(true);
+    // Enemy animation sets differ by level. Use their existing thrown pose
+    // when present and leave other actors on their current frame.
+    if (held->GetRawComponent<EnemyAIComponent>())
+    {
+        auto* animation = held->GetRawComponent<AnimationComponent>();
+        if (animation && animation->FindAnimation("lifted2"))
+            animation->SetAnimation("lifted2");
+        else if (animation && animation->FindAnimation("lifted"))
+            animation->SetAnimation("lifted");
+    }
     m_pPhysics->VDeactivate(m_Held);
     m_pPhysics->SetVelocity(m_Held, Point(0, 0));
     PositionHeldActor(player, held);
@@ -137,6 +147,13 @@ void ClawGameLogic::EndGrab(bool launch)
     if (!targetAlive) return;
     m_pPhysics->VActivate(id);
     if (!launch) return;
+
+    if (held->GetRawComponent<EnemyAIComponent>())
+    {
+        auto* animation = held->GetRawComponent<AnimationComponent>();
+        if (animation && animation->FindAnimation("thrown"))
+            animation->SetAnimation("thrown");
+    }
 
     const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
     const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
