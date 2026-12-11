@@ -199,6 +199,9 @@ void DamageAuraComponent::VCreateInheritedXmlElements(TiXmlElement* pBaseElement
 
 void DamageAuraComponent::VOnAuraApply(Actor* pActorInAura)
 {
+    // An airborne captive may overlap the player just after detaching.
+    if (m_pOwner->IsCarriedOrThrown()) return;
+
     shared_ptr<HealthComponent> pHealthComponent =
         MakeStrongPtr(pActorInAura->GetComponent<HealthComponent>(HealthComponent::g_Name));
     if (pHealthComponent)
