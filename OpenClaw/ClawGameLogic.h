@@ -42,6 +42,7 @@ private:
     uint32 m_Grabber = INVALID_ACTOR_ID;
     uint32 m_Held = INVALID_ACTOR_ID;
     uint32 m_ChargeMs = 0;
+    uint32 m_ThrowAnimationStep = 0;
     struct Throw { uint32 actor; uint32 source; };
     std::vector<Throw> m_Throws;
 

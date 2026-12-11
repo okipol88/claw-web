@@ -169,6 +169,16 @@ void ClawControllableComponent::VPostInit()
         }
     }
 
+    {
+        AnimationFrame frame;
+        frame.idx = 0;
+        frame.imageId = 44;
+        frame.imageName = "frame044";
+        frame.duration = 1000;
+        auto windup = Animation::CreateAnimation({frame}, "object-windup", m_pClawAnimationComponent);
+        if (windup) m_pClawAnimationComponent->AddAnimation("object-windup", windup);
+    }
+
     // No existing animation for the top-ladder climb...
     {
         std::vector<AnimationFrame> climbAnimFrames;
@@ -409,6 +419,11 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         m_pClawAnimationComponent->FindAnimation("object-lift"))
     {
         const bool walking = m_State == ClawState_Walking;
+        if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-windup")
+        {
+            m_LastState = m_State;
+            return;
+        }
         const auto current = m_pClawAnimationComponent->GetCurrentAnimationName();
         if (walking && m_pClawAnimationComponent->FindAnimation("liftwalk"))
             m_pClawAnimationComponent->SetAnimation("liftwalk");
@@ -560,6 +575,15 @@ bool ClawControllableComponent::CanGrabObject()
            !IsHoldingRope() && !IsClimbing() && !IsAttackingOrShooting();
 }
 
+void ClawControllableComponent::SetObjectCharge(uint32 milliseconds)
+{
+    if (m_CarryingObject && milliseconds >= 2000 &&
+        m_pClawAnimationComponent->FindAnimation("object-windup"))
+    {
+        m_pClawAnimationComponent->SetAnimation("object-windup");
+    }
+}
+
 void ClawControllableComponent::BeginCarryingObject()
 {
     m_CarryingObject = true;
@@ -579,7 +603,8 @@ void ClawControllableComponent::EndCarryingObject(bool throwObject)
         m_State = ClawState_ObjectThrow;
     }
     else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift" ||
-             m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk")
+             m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk" ||
+             m_pClawAnimationComponent->GetCurrentAnimationName() == "object-windup")
     {
         SetCurrentPhysicsState();
     }

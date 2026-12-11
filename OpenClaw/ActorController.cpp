@@ -4,6 +4,7 @@
 #include "Engine/Events/Events.h"
 #include "ClawEvents.h"
 #include "ClawGameLogic.h"
+#include "Engine/Actor/Components/ControllableComponent.h"
 #include "Engine/GameApp/BaseGameApp.h"
 #include "Engine/GameApp/HapticFeedback.h"
 #include "Engine/UserInterface/Touch/TouchRecognizers/TapRecognizer.h"
@@ -159,6 +160,11 @@ void ActorController::OnUpdate(uint32 msDiff)
         // Analog climbing/looking (negative Y = up = climb up/look up, positive Y = down = climb down/duck)
         climbY += m_GamepadMoveY * 5.0f;
     }
+
+    auto actor = g_pApp->GetGameLogic()->VGetActor(
+        m_pControlledObject->VGetProperties()->GetActorId()).lock();
+    auto* claw = actor ? actor->GetRawComponent<ClawControllableComponent>() : nullptr;
+    if (claw && claw->IsCarryingObject()) moveX *= 0.65f;
 
     if (fabs(climbY) > FLT_EPSILON)
     {

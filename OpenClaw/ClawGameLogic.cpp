@@ -107,7 +107,6 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     held->SetCarriedOrThrown(true);
     // Enemy animation sets differ by level. Use their existing thrown pose
     // when present and leave other actors on their current frame.
-    if (held->GetRawComponent<EnemyAIComponent>())
     {
         auto* animation = held->GetRawComponent<AnimationComponent>();
         if (animation && animation->FindAnimation("lifted2"))
@@ -137,7 +136,11 @@ void ClawGameLogic::PositionHeldActor(const StrongActorPtr& player, const Strong
             const int playerCenter = playerRect.x + playerRect.w / 2;
             const int heldCenter = heldRect.x + heldRect.w / 2;
             pos.x = oldPosition.x + playerCenter - heldCenter;
-            pos.y = oldPosition.y + playerRect.y - (heldRect.y + heldRect.h);
+            // The held object overlaps Claw's raised hands. The enemy's
+            // silhouette hangs lower than a keg in the original frames.
+            const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+            const int handOverlap = isKeg ? 12 : 28;
+            pos.y = oldPosition.y + playerRect.y + handOverlap - (heldRect.y + heldRect.h);
         }
     }
     m_pPhysics->VSetPosition(held->GetGUID(), pos);
@@ -163,12 +166,9 @@ void ClawGameLogic::EndGrab(bool launch)
     m_pPhysics->VActivate(id);
     if (!launch) return;
 
-    if (held->GetRawComponent<EnemyAIComponent>())
-    {
-        auto* animation = held->GetRawComponent<AnimationComponent>();
-        if (animation && animation->FindAnimation("thrown"))
-            animation->SetAnimation("thrown");
-    }
+    auto* animation = held->GetRawComponent<AnimationComponent>();
+    if (animation && animation->FindAnimation("thrown"))
+        animation->SetAnimation("thrown");
 
     const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
     const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
@@ -196,6 +196,10 @@ void ClawGameLogic::UpdateThrows()
             if (actor) actor->SetCarriedOrThrown(false);
             it = m_Throws.erase(it);
             continue;
+        }
+        if (auto* animation = actor->GetRawComponent<AnimationComponent>())
+        {
+            animation->VUpdate(m_ThrowAnimationStep);
         }
         SDL_Rect area = m_pPhysics->VGetAABB(it->actor, true);
         bool hit = m_pPhysics->VHasSolidContact(it->actor);
@@ -234,9 +238,11 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
         else
         {
             m_ChargeMs = (std::min)(kThrowChargeMs, m_ChargeMs + msDiff);
+            claw->SetObjectCharge(m_ChargeMs);
             PositionHeldActor(player, held);
         }
     }
+    m_ThrowAnimationStep = msDiff;
     UpdateThrows();
 }
 

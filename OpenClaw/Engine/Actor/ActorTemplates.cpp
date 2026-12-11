@@ -1590,7 +1590,10 @@ namespace ActorTemplates
 
         //AddXmlTextElement("ClampToGround", true, pActor->FirstChildElement("PhysicsComponent"));
 
-        pActor->LinkEndChild(CreateAnimationComponent("/LEVEL1/ANIS/POWDERKEG/EXPLODE.ANI", true));
+        TiXmlElement* kegAnimations = CreateAnimationComponent("/LEVEL1/ANIS/POWDERKEG/EXPLODE.ANI", true);
+        AddXmlTextElement("AnimationPath", "/LEVEL1/ANIS/POWDERKEG/LIFTED2.ANI", kegAnimations);
+        AddXmlTextElement("AnimationPath", "/LEVEL1/ANIS/POWDERKEG/THROWN.ANI", kegAnimations);
+        pActor->LinkEndChild(kegAnimations);
         pActor->LinkEndChild(CreateDestroyableComponent(true, "explode", { SOUND_LEVEL1_KEG_EXPLODE }));
         pActor->LinkEndChild(CreateHealthComponent(1, 1));
         pActor->LinkEndChild(CreateExplodeableComponent(Point(140, 140), damage));

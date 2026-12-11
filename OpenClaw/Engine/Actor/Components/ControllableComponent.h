@@ -158,6 +158,8 @@ public:
     bool IsHoldingRope() { return m_State == ClawState_HoldingRope; }
 
     bool CanGrabObject();
+    bool IsCarryingObject() const { return m_CarryingObject; }
+    void SetObjectCharge(uint32 milliseconds);
     void BeginCarryingObject();
     void EndCarryingObject(bool throwObject);
 
