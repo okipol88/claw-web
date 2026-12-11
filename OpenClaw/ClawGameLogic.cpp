@@ -22,6 +22,33 @@
 namespace
 {
 constexpr uint32 kThrowChargeMs = 3000;
+constexpr uint32 kLiftMs = 150;
+constexpr uint32 kWindupMs = 150;
+
+// Read the ANI directly. Advancing the normal animation component fires
+// AI loop callbacks that can put a suspended officer back into patrol.
+void DrawCarryFrame(const StrongActorPtr& actor, bool flying, uint32 elapsed)
+{
+    auto* anim = actor->GetRawComponent<AnimationComponent>();
+    auto* render = actor->GetRawComponent<ActorRenderComponent>();
+    if (!anim || !render) return;
+    auto clip = anim->FindAnimation(flying ? "thrown" : "lifted2");
+    if (!clip && !flying) clip = anim->FindAnimation("lifted");
+    if (!clip) return;
+    uint32 cycle = 0;
+    for (const auto& frame : clip->GetAnimFrames()) cycle += frame.duration;
+    if (cycle) elapsed %= cycle;
+    for (const auto& frame : clip->GetAnimFrames())
+    {
+        if (!cycle || elapsed < frame.duration)
+        {
+            render->SetImage(frame.imageName);
+            break;
+        }
+        elapsed -= frame.duration;
+    }
+}
+
 // Grip midpoint in pixels relative to the actor origin, facing right.
 // Offsets include the PID pivot. The tail and feather are outside the grip.
 Point Grip(uint32 image)
@@ -77,7 +104,7 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     auto player = VGetActor(playerId).lock();
     if (!player || !IsRunning() || m_GameState != GameState_IngameRunning || m_Held) return;
     auto* claw = player->GetRawComponent<ClawControllableComponent>();
-    if (!claw || !claw->CanGrabObject()) return;
+    if (!claw || !claw->CanGrabObject() || !player->GetPhysicsComponent()->IsOnGround()) return;
 
     Point origin = player->GetPositionComponent()->GetPosition();
     bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
@@ -119,18 +146,17 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     if (!m_Held) return;
     auto held = VGetActor(m_Held).lock();
     m_Grabber = playerId;
-    m_ChargeMs = 0;
+    m_CarryMs = m_ChargeMs = m_LiftMs = m_WindupMs = 0;
+    m_ReleaseQueued = false;
+    m_GrabOrigin = origin;
+    const auto body = m_pPhysics->VGetAABB(playerId, true);
+    const auto target = m_pPhysics->VGetAABB(m_Held, true);
+    m_SettlingFromKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg &&
+        abs(body.y + body.h - target.y) <= 8 &&
+        body.x < target.x + target.w && body.x + body.w > target.x;
     claw->BeginCarryingObject();
     held->SetCarriedOrThrown(true);
-    // Enemy animation sets differ by level. Use their existing thrown pose
-    // when present and leave other actors on their current frame.
-    {
-        auto* animation = held->GetRawComponent<AnimationComponent>();
-        if (animation && animation->FindAnimation("lifted2"))
-            animation->SetAnimation("lifted2");
-        else if (animation && animation->FindAnimation("lifted"))
-            animation->SetAnimation("lifted");
-    }
+    DrawCarryFrame(held, false, 0);
     m_pPhysics->VDeactivate(m_Held);
     m_pPhysics->SetVelocity(m_Held, Point(0, 0));
     PositionHeldActor(player, held);
@@ -156,29 +182,43 @@ void ClawGameLogic::PositionHeldActor(const StrongActorPtr& player, const Strong
 
 void ClawGameLogic::EndGrab(bool launch)
 {
+    if (!launch) ReleaseHeld(Release::Cancel);
+    else if (m_Held) m_ReleaseQueued = true;
+}
+
+void ClawGameLogic::ReleaseHeld(Release reason)
+{
     if (!m_Held) return;
     auto held = VGetActor(m_Held).lock();
     auto player = VGetActor(m_Grabber).lock();
-    uint32 id = m_Held;
+    const uint32 id = m_Held;
     m_Held = INVALID_ACTOR_ID;
     auto* health = held ? held->GetRawComponent<HealthComponent>() : nullptr;
     auto* claw = player ? player->GetRawComponent<ClawControllableComponent>() : nullptr;
     const bool targetAlive = health && health->GetHealth() > 0;
-    launch = launch && targetAlive && claw && claw->CanGrabObject();
+    const bool launch = reason == Release::Toss && targetAlive && claw && claw->CanGrabObject();
+    m_ReleaseQueued = false;
+    const double charge = double(m_ChargeMs) / kThrowChargeMs;
+    m_ChargeMs = 0;
     if (claw) claw->EndCarryingObject(launch);
     if (!held) return;
-    held->SetCarriedOrThrown(false);
+    held->SetCarriedOrThrown(targetAlive && (launch || reason == Release::Drop));
     if (!targetAlive) return;
     m_pPhysics->VActivate(id);
-    if (!launch) return;
+    if (!launch && reason != Release::Drop) return;
 
-    auto* animation = held->GetRawComponent<AnimationComponent>();
-    if (animation && animation->FindAnimation("thrown"))
-        animation->SetAnimation("thrown");
-
+    DrawCarryFrame(held, true, 0);
     const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
     const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
-    const double charge = double(m_ChargeMs) / kThrowChargeMs;
+    if (!launch)
+    {
+        // Detach without a throw impulse. Keep AI suspended until impact.
+        const Point velocity = player->GetPhysicsComponent()->GetVelocity();
+        held->GetPhysicsComponent()->RestoreGravityScale();
+        m_pPhysics->SetVelocity(id, Point(velocity.x * 0.85, (std::max)(0.0, velocity.y)));
+        m_Throws.push_back({id, m_Grabber});
+        return;
+    }
     // Keep the lift similar at all charges. At full charge the throw travels
     // about three times as far as a tap on level ground.
     const double shortSpeed = isKeg ? 1.4 : 1.1;
@@ -187,11 +227,10 @@ void ClawGameLogic::EndGrab(bool launch)
     m_pPhysics->VSetGravityScale(id, isKeg ? 3.0f : 2.7f);
     m_pPhysics->SetVelocity(id, Point(left ? -horizontalSpeed : horizontalSpeed,
                                      isKeg ? -8.2 : -6.6));
-    held->SetCarriedOrThrown(true);
     m_Throws.push_back({id, m_Grabber});
 }
 
-void ClawGameLogic::UpdateThrows()
+void ClawGameLogic::UpdateThrows(uint32 msDiff)
 {
     for (auto it = m_Throws.begin(); it != m_Throws.end(); )
     {
@@ -203,10 +242,8 @@ void ClawGameLogic::UpdateThrows()
             it = m_Throws.erase(it);
             continue;
         }
-        if (auto* animation = actor->GetRawComponent<AnimationComponent>())
-        {
-            animation->VUpdate(m_ThrowAnimationStep);
-        }
+        it->elapsed += msDiff;
+        DrawCarryFrame(actor, true, it->elapsed);
         SDL_Rect area = m_pPhysics->VGetAABB(it->actor, true);
         bool hit = m_pPhysics->VHasSolidContact(it->actor);
         for (auto targetId : m_pPhysics->VGetGrabTargets(area))
@@ -233,6 +270,7 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
 {
     BaseGameLogic::VOnUpdate(msDiff);
     if (!IsRunning() || m_GameState != GameState_IngameRunning) return;
+    UpdateThrows(msDiff);
     if (m_Held)
     {
         auto player = VGetActor(m_Grabber).lock();
@@ -243,13 +281,35 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
             EndGrab(false);
         else
         {
-            m_ChargeMs = (std::min)(kThrowChargeMs, m_ChargeMs + msDiff);
-            claw->SetObjectCharge(m_ChargeMs);
+            auto physics = player->GetPhysicsComponent();
+            const auto pos = player->GetPositionComponent()->GetPosition();
+            // Removing the keg underfoot can briefly remove our own support.
+            if (m_SettlingFromKeg && ((m_LiftMs && physics->IsOnGround()) ||
+                fabs(pos.x - m_GrabOrigin.x) > 24 || pos.y - m_GrabOrigin.y > 64 ||
+                physics->IsJumping()))
+                m_SettlingFromKeg = false;
+            if (!physics->IsOnGround() && !m_SettlingFromKeg)
+            {
+                ReleaseHeld(Release::Drop);
+                return;
+            }
+
+            if (!m_ReleaseQueued)
+                m_ChargeMs = (std::min)(kThrowChargeMs, m_ChargeMs + msDiff);
+            const bool lifting = m_LiftMs < kLiftMs;
+            m_LiftMs = (std::min)(kLiftMs, m_LiftMs + msDiff);
+            const bool windup = !lifting && (m_ReleaseQueued ||
+                (m_ChargeMs >= 2000 && fabs(physics->GetVelocity().x) < 0.1));
+            claw->UpdateCarryPose(lifting, windup);
+            m_CarryMs += msDiff;
+            DrawCarryFrame(held, false, m_CarryMs);
             PositionHeldActor(player, held);
+            if (windup && m_ReleaseQueued && m_WindupMs >= kWindupMs && physics->IsOnGround())
+                ReleaseHeld(Release::Toss);
+            else
+                m_WindupMs = windup ? (std::min)(kWindupMs, m_WindupMs + msDiff) : 0;
         }
     }
-    m_ThrowAnimationStep = msDiff;
-    UpdateThrows();
 }
 
 void ClawGameLogic::VAddView(shared_ptr<IGameView> pView, uint32 actorId)

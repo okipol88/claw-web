@@ -38,12 +38,19 @@ protected:
 
 private:
     void PositionHeldActor(const StrongActorPtr& player, const StrongActorPtr& held);
-    void UpdateThrows();
+    enum class Release { Cancel, Drop, Toss };
+    void ReleaseHeld(Release reason);
+    void UpdateThrows(uint32 msDiff);
     uint32 m_Grabber = INVALID_ACTOR_ID;
     uint32 m_Held = INVALID_ACTOR_ID;
     uint32 m_ChargeMs = 0;
-    uint32 m_ThrowAnimationStep = 0;
-    struct Throw { uint32 actor; uint32 source; };
+    uint32 m_CarryMs = 0;
+    uint32 m_LiftMs = 0;
+    uint32 m_WindupMs = 0;
+    bool m_ReleaseQueued = false;
+    bool m_SettlingFromKeg = false;
+    Point m_GrabOrigin;
+    struct Throw { uint32 actor; uint32 source; uint32 elapsed = 0; };
     std::vector<Throw> m_Throws;
 
     void RegisterAllDelegates();

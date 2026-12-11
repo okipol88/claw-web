@@ -159,7 +159,7 @@ public:
 
     bool CanGrabObject();
     bool IsCarryingObject() const { return m_CarryingObject; }
-    void SetObjectCharge(uint32 milliseconds);
+    void UpdateCarryPose(bool lifting, bool windingUp);
     void BeginCarryingObject();
     void EndCarryingObject(bool throwObject);
 

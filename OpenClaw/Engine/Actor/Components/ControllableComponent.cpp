@@ -161,6 +161,7 @@ void ClawControllableComponent::VPostInit()
             for (size_t i = 0; i < frames.size(); ++i)
             {
                 frames[i].idx = i;
+                if (frames[i].imageId == 42) frames[i].duration = 150;
                 frames[i].hasEvent = false;
                 frames[i].eventName.clear();
             }
@@ -414,24 +415,6 @@ void ClawControllableComponent::VUpdate(uint32 msDiff)
         SetCurrentPhysicsState();
     }
 
-    if (m_CarryingObject && InPhysicsCapableState() && !m_bFrozen &&
-        m_State != ClawState_Frozen && !IsHoldingRope() && !IsClimbing() &&
-        m_pClawAnimationComponent->FindAnimation("object-lift"))
-    {
-        const bool walking = m_State == ClawState_Walking;
-        if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-windup")
-        {
-            m_LastState = m_State;
-            return;
-        }
-        const auto current = m_pClawAnimationComponent->GetCurrentAnimationName();
-        if (walking && m_pClawAnimationComponent->FindAnimation("liftwalk"))
-            m_pClawAnimationComponent->SetAnimation("liftwalk");
-        else if (!walking && current == "liftwalk")
-            m_pClawAnimationComponent->SetAnimation("object-lift");
-        else if (current != "object-lift" && current != "liftwalk")
-            m_pClawAnimationComponent->SetAnimation("object-lift");
-    }
 
     m_LastState = m_State;
 }
@@ -571,17 +554,18 @@ void ClawControllableComponent::VOnStopClimbing()
 
 bool ClawControllableComponent::CanGrabObject()
 {
-    return InPhysicsCapableState() && !m_bFrozen && !IsActorFrozen() &&
+    return m_State != ClawState_ObjectThrow && InPhysicsCapableState() && !m_bFrozen && !IsActorFrozen() &&
            !IsHoldingRope() && !IsClimbing() && !IsAttackingOrShooting();
 }
 
-void ClawControllableComponent::SetObjectCharge(uint32 milliseconds)
+void ClawControllableComponent::UpdateCarryPose(bool lifting, bool windingUp)
 {
-    if (m_CarryingObject && milliseconds >= 2000 &&
-        m_pClawAnimationComponent->FindAnimation("object-windup"))
-    {
-        m_pClawAnimationComponent->SetAnimation("object-windup");
-    }
+    if (!m_CarryingObject || lifting) return;
+    if (windingUp && m_pClawAnimationComponent->SetAnimation("object-windup")) return;
+    if (m_State == ClawState_Walking && m_pClawAnimationComponent->SetAnimation("liftwalk")) return;
+    // Returning from a step must not replay the crouching pickup frame.
+    if (!m_pClawAnimationComponent->SetAnimation("lift2"))
+        m_pClawAnimationComponent->SetAnimation("object-lift");
 }
 
 void ClawControllableComponent::BeginCarryingObject()
@@ -602,7 +586,8 @@ void ClawControllableComponent::EndCarryingObject(bool throwObject)
         m_pClawAnimationComponent->SetAnimation("object-toss");
         m_State = ClawState_ObjectThrow;
     }
-    else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift" ||
+    else if (m_pClawAnimationComponent->GetCurrentAnimationName() == "lift2" ||
+             m_pClawAnimationComponent->GetCurrentAnimationName() == "object-lift" ||
              m_pClawAnimationComponent->GetCurrentAnimationName() == "liftwalk" ||
              m_pClawAnimationComponent->GetCurrentAnimationName() == "object-windup")
     {
