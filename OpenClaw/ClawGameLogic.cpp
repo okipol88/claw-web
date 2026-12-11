@@ -1,4 +1,6 @@
 #include "ClawGameLogic.h"
+#include "Engine/Actor/Components/AnimationComponent.h"
+#include "Engine/Actor/Components/Animation.h"
 #include "ClawHumanView.h"
 #include "ClawGameApp.h"
 #include "Engine/Events/EventMgr.h"
@@ -20,6 +22,21 @@
 namespace
 {
 constexpr uint32 kThrowChargeMs = 3000;
+// Grip midpoint in pixels relative to the actor origin, facing right.
+// Offsets include the PID pivot. The tail and feather are outside the grip.
+Point Grip(uint32 image)
+{
+    switch (image)
+    {
+        case 42: return Point(20, 1);
+        case 44: return Point(-15, -47);
+        case 46: return Point(-7, -50);
+        case 47: return Point(-9, -49);
+        case 48: return Point(-9, -48);
+        case 49: return Point(-7, -49);
+        default: return Point(-10, -48); // raised, frame 43
+    }
+}
 }
 
 ClawGameLogic::ClawGameLogic()
@@ -122,27 +139,16 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
 void ClawGameLogic::PositionHeldActor(const StrongActorPtr& player, const StrongActorPtr& held)
 {
     Point pos = player->GetPositionComponent()->GetPosition();
-    pos.y -= (player->GetPhysicsComponent()->GetBodyHeight() +
-              held->GetPhysicsComponent()->GetBodyHeight()) * 0.5;
-    auto* playerRender = player->GetRawComponent<ActorRenderComponent>();
-    auto* heldRender = held->GetRawComponent<ActorRenderComponent>();
-    if (playerRender && heldRender)
-    {
-        const SDL_Rect playerRect = playerRender->VGetPositionRect();
-        const SDL_Rect heldRect = heldRender->VGetPositionRect();
-        if (playerRect.w > 0 && heldRect.w > 0)
-        {
-            Point oldPosition = held->GetPositionComponent()->GetPosition();
-            const int playerCenter = playerRect.x + playerRect.w / 2;
-            const int heldCenter = heldRect.x + heldRect.w / 2;
-            pos.x = oldPosition.x + playerCenter - heldCenter;
-            // The held object overlaps Claw's raised hands. The enemy's
-            // silhouette hangs lower than a keg in the original frames.
-            const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
-            const int handOverlap = isKeg ? 12 : 28;
-            pos.y = oldPosition.y + playerRect.y + handOverlap - (heldRect.y + heldRect.h);
-        }
-    }
+    const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
+    const bool keg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+    auto* anim = player->GetRawComponent<AnimationComponent>();
+    auto grip = Grip(anim->GetCurrentAnimation()->GetCurrentAnimationFrame()->imageId);
+    if (auto* render = held->GetRawComponent<ActorRenderComponent>())
+        render->SetMirrored(left);
+    pos.x += left ? -grip.x : grip.x;
+    // The keg rests on its rim. Support the enemy under the torso, with
+    // room for the plume to hang below the hands as the legs kick.
+    pos.y += grip.y - (keg ? 18 : 12);
     m_pPhysics->VSetPosition(held->GetGUID(), pos);
     held->GetPositionComponent()->SetPosition(pos);
     IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(held->GetGUID(), pos)));
