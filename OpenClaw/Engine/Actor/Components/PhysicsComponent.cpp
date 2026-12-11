@@ -642,6 +642,10 @@ set_velocity:
                     runSpeed = g_pApp->GetGlobalOptions()->powerupRunSpeed;
                 }
             }
+            if (auto* claw = m_pOwner->GetRawComponent<ClawControllableComponent>())
+            {
+                if (claw->IsCarryingObject()) runSpeed *= 0.5;
+            }
             SetVelocity(Point(m_CurrentSpeed.x < 0 ? -1.0 * runSpeed : runSpeed, velocity.y));
         }
         else

@@ -161,11 +161,6 @@ void ActorController::OnUpdate(uint32 msDiff)
         climbY += m_GamepadMoveY * 5.0f;
     }
 
-    auto actor = g_pApp->GetGameLogic()->VGetActor(
-        m_pControlledObject->VGetProperties()->GetActorId()).lock();
-    auto* claw = actor ? actor->GetRawComponent<ClawControllableComponent>() : nullptr;
-    if (claw && claw->IsCarryingObject()) moveX *= 0.65f;
-
     if (fabs(climbY) > FLT_EPSILON)
     {
         shared_ptr<EventData_Start_Climb> pClimbEvent(new EventData_Start_Climb(m_pControlledObject->VGetProperties()->GetActorId(), Point(0, climbY)));
