@@ -53,22 +53,37 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
 
     Point origin = player->GetPositionComponent()->GetPosition();
     bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
-    SDL_Rect reach = {int(origin.x) - (left ? 66 : 8), int(origin.y) - 25, 74, 62};
+    const SDL_Rect enemyReach = {int(origin.x) - (left ? 66 : 8), int(origin.y) - 25, 74, 62};
+    // A keg can be picked up from either side or while standing on it.
+    // Grow the player's body instead of measuring from its center.
+    constexpr int kegReachX = 64;
+    constexpr int kegReachY = 24;
+    SDL_Rect kegReach = m_pPhysics->VGetAABB(playerId, true);
+    kegReach.x -= kegReachX;
+    kegReach.y -= kegReachY;
+    kegReach.w += 2 * kegReachX;
+    kegReach.h += 2 * kegReachY;
+    SDL_Rect searchArea;
+    SDL_UnionRect(&enemyReach, &kegReach, &searchArea);
+
     double nearest = DBL_MAX;
-    for (uint32 id : m_pPhysics->VGetGrabTargets(reach))
+    for (uint32 id : m_pPhysics->VGetGrabTargets(searchArea))
     {
         auto actor = VGetActor(id).lock();
         if (!actor || actor->IsCarriedOrThrown()) continue;
         auto* health = actor->GetRawComponent<HealthComponent>();
+        if (!health || health->GetHealth() <= 0) continue;
+
+        const bool isKeg = actor->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+        const SDL_Rect targetBounds = m_pPhysics->VGetAABB(id, true);
+        if (!SDL_HasIntersection(&targetBounds, isKeg ? &kegReach : &enemyReach)) continue;
         auto* enemy = actor->GetRawComponent<EnemyAIComponent>();
-        if (!health || health->GetHealth() <= 0 ||
-            (actor->GetPhysicsComponent()->GetFixtureType() != FixtureType_PowderKeg &&
-             (!enemy || !enemy->CanBeLifted()))) continue;
+        if (!isKeg && (!enemy || !enemy->CanBeLifted())) continue;
 
         Point pos = actor->GetPositionComponent()->GetPosition();
         double dx = pos.x - origin.x, dy = pos.y - origin.y;
         double distance = dx * dx + dy * dy;
-        if ((left ? -dx : dx) < -8 || distance >= nearest) continue;
+        if ((!isKeg && (left ? -dx : dx) < -8) || distance >= nearest) continue;
         if (distance > 0.01 && m_pPhysics->VRayCast(origin, pos, CollisionFlag_Solid).foundIntersection) continue;
         nearest = distance;
         m_Held = id;
