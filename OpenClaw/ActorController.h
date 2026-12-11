@@ -35,6 +35,9 @@ public:
     bool VOnGamepadAxis(GamepadAxis axis, float value) override;
 
 private:
+    bool HandleGrabKey(SDL_Keycode key, bool pressed);
+    bool m_GrabPressed = false;
+    int m_SwordDelayMs = 0;
     bool OnTap(int id, const Touch_TapEvent &evt);
     bool OnJoystick(int id, const Touch_JoystickEvent &evt);
     bool OnSwipe(int id, const Touch_SwipeEvent &evt, bool start);

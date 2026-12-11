@@ -366,6 +366,14 @@ BaseEnemyAIStateComponent* EnemyAIComponent::GetState(EnemyAIState state)
     return NULL;
 }
 
+bool EnemyAIComponent::CanBeLifted()
+{
+    if (m_bDead || !HasState(EnemyAIState_Patrolling)) return false;
+    for (const auto& state : m_StateMap)
+        if (dynamic_cast<BaseBossAIStateComponennt*>(state.second)) return false;
+    return true;
+}
+
 bool EnemyAIComponent::HasState(const std::string &stateName)
 {
     return m_StateMap.count(stateName) > 0;

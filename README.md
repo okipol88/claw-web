@@ -78,6 +78,7 @@ See [HDR rendering](docs/HDR.md) for the pipeline and tuning reference.
 | Move | Arrow keys or WASD |
 | Jump | Space |
 | Attack (Sword) | Left Ctrl |
+| Grab / throw | Hold Z or Ctrl + Up beside a patrolling enemy or powder keg; release to throw. Hold longer for distance. |
 | Fire (Ranged) | Left Alt |
 | Change Weapon | Left Shift or E |
 | Pause | Escape |

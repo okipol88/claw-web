@@ -68,6 +68,7 @@ void Actor::Destroy()
 
 void Actor::Update(uint32 msDiff)
 {
+    if (m_CarriedOrThrown) return;
     for (auto &component : _components)
     {
         component.second->VUpdate(msDiff);

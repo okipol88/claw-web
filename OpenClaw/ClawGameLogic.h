@@ -14,6 +14,10 @@ public:
     virtual void VChangeState(GameState newState);
     virtual void VAddView(shared_ptr<IGameView> pView, uint32 actorId = INVALID_ACTOR_ID);
 
+    void BeginGrab(uint32 playerId);
+    void EndGrab(bool launch);
+    void VOnUpdate(uint32 msDiff) override;
+
     // Delegates
     void PlayerActorAssignmentDelegate(IEventDataPtr pEventData);
     void ControlledActorStartMoveDelegate(IEventDataPtr pEventData);
@@ -33,6 +37,14 @@ protected:
     virtual bool VLoadGameDelegate(TiXmlElement* pLevelData);
 
 private:
+    void PositionHeldActor(const StrongActorPtr& player, const StrongActorPtr& held);
+    void UpdateThrows();
+    uint32 m_Grabber = INVALID_ACTOR_ID;
+    uint32 m_Held = INVALID_ACTOR_ID;
+    uint32 m_ChargeMs = 0;
+    struct Throw { uint32 actor; uint32 source; };
+    std::vector<Throw> m_Throws;
+
     void RegisterAllDelegates();
     void RemoveAllDelegates();
 };

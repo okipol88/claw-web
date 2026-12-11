@@ -252,7 +252,7 @@ void ClawPhysics::VSyncVisibleScene()
             //if (pGameActor->GetName() == "Claw")
 
             // This causes slight CPU (1.5%) overhead
-            if (pActorBody->GetType() == b2_dynamicBody)
+            if (pActorBody->GetType() == b2_dynamicBody && !pGameActor->IsCarriedOrThrown())
             {
                 shared_ptr<PhysicsComponent> pPhysicsComponent = GetPhysicsComponentFromB2Body(pActorBody);
                 bool wasFalling = pPhysicsComponent->IsFalling();
@@ -1240,6 +1240,52 @@ SDL_Rect ClawPhysics::VGetAABB(uint32_t actorId, bool discardSensors)
 
     assert(false && "Could not find actor to retrieve AABB");
     return aabbRect;
+}
+
+// Only the primary, solid fixtures participate. AI detection sensors extend
+// well beyond their owner and would otherwise allow grabbing from a distance.
+std::vector<uint32_t> ClawPhysics::VGetGrabTargets(const SDL_Rect& area)
+{
+    struct TargetQuery : b2QueryCallback
+    {
+        b2AABB bounds;
+        std::vector<uint32_t> ids;
+
+        bool ReportFixture(b2Fixture* fixture) override
+        {
+            if (fixture->IsSensor()) return true;
+            auto* actor = static_cast<Actor*>(fixture->GetBody()->GetUserData());
+            if (!actor || !actor->GetPhysicsComponent()) return true;
+            // Capsule sub-fixtures have no fixture user data. Read the primary
+            // body type from the actor definition for both capsules and boxes.
+            auto type = actor->GetPhysicsComponent()->GetFixtureType();
+            if (type != FixtureType_EnemyAI && type != FixtureType_PowderKeg) return true;
+
+            b2AABB actual;
+            fixture->GetShape()->ComputeAABB(&actual, fixture->GetBody()->GetTransform(), 0);
+            if (b2TestOverlap(bounds, actual) &&
+                std::find(ids.begin(), ids.end(), actor->GetGUID()) == ids.end())
+                ids.push_back(actor->GetGUID());
+            return true;
+        }
+    } query;
+    query.bounds.lowerBound = PixelsToMeters(b2Vec2(area.x, area.y));
+    query.bounds.upperBound = PixelsToMeters(b2Vec2(area.x + area.w, area.y + area.h));
+    m_pWorld->QueryAABB(&query, query.bounds);
+    return query.ids;
+}
+
+bool ClawPhysics::VHasSolidContact(uint32_t actorId)
+{
+    auto* body = FindBox2DBody(actorId);
+    for (auto* edge = body ? body->GetContactList() : nullptr; edge; edge = edge->next)
+    {
+        auto* contact = edge->contact;
+        if (contact->IsEnabled() && contact->IsTouching() &&
+            !contact->GetFixtureA()->IsSensor() && !contact->GetFixtureB()->IsSensor())
+            return true;
+    }
+    return false;
 }
 
 /// Callback to check for overlap of given body.

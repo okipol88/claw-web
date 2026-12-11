@@ -4,6 +4,7 @@
 #include "Engine/Events/EventMgr.h"
 #include "Engine/Events/Events.h"
 #include "ClawEvents.h"
+#include "Engine/Actor/Components/EnemyAI/EnemyAIComponent.h"
 
 #include "Engine/Actor/Components/PhysicsComponent.h"
 #include "Engine/Actor/Components/RenderComponent.h"
@@ -33,7 +34,138 @@ void ClawGameLogic::VMoveActor(const uint32_t actorId, Point newPosition)
 
 void ClawGameLogic::VChangeState(GameState newState)
 {
+    if (m_GameState == GameState_IngameRunning && newState != m_GameState)
+    {
+        EndGrab(false);
+        for (const auto& flight : m_Throws)
+            if (auto actor = VGetActor(flight.actor).lock()) actor->SetCarriedOrThrown(false);
+        m_Throws.clear();
+    }
     BaseGameLogic::VChangeState(newState);
+}
+
+void ClawGameLogic::BeginGrab(uint32 playerId)
+{
+    auto player = VGetActor(playerId).lock();
+    if (!player || !IsRunning() || m_GameState != GameState_IngameRunning || m_Held) return;
+    auto* claw = player->GetRawComponent<ClawControllableComponent>();
+    if (!claw || !claw->InPhysicsCapableState() || claw->IsActorFrozen() || claw->IsHoldingRope()) return;
+
+    Point origin = player->GetPositionComponent()->GetPosition();
+    bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
+    SDL_Rect reach = {int(origin.x) - (left ? 66 : 8), int(origin.y) - 25, 74, 62};
+    double nearest = DBL_MAX;
+    for (uint32 id : m_pPhysics->VGetGrabTargets(reach))
+    {
+        auto actor = VGetActor(id).lock();
+        if (!actor || actor->IsCarriedOrThrown()) continue;
+        auto* health = actor->GetRawComponent<HealthComponent>();
+        auto* enemy = actor->GetRawComponent<EnemyAIComponent>();
+        if (!health || health->GetHealth() <= 0 ||
+            (actor->GetPhysicsComponent()->GetFixtureType() != FixtureType_PowderKeg &&
+             (!enemy || !enemy->CanBeLifted()))) continue;
+
+        Point pos = actor->GetPositionComponent()->GetPosition();
+        double dx = pos.x - origin.x, dy = pos.y - origin.y;
+        double distance = dx * dx + dy * dy;
+        if ((left ? -dx : dx) < -8 || distance >= nearest) continue;
+        if (distance > 0.01 && m_pPhysics->VRayCast(origin, pos, CollisionFlag_Solid).foundIntersection) continue;
+        nearest = distance;
+        m_Held = id;
+    }
+    if (!m_Held) return;
+    auto held = VGetActor(m_Held).lock();
+    m_Grabber = playerId;
+    m_ChargeMs = 0;
+    held->SetCarriedOrThrown(true);
+    m_pPhysics->VDeactivate(m_Held);
+    m_pPhysics->SetVelocity(m_Held, Point(0, 0));
+    PositionHeldActor(player, held);
+}
+
+void ClawGameLogic::PositionHeldActor(const StrongActorPtr& player, const StrongActorPtr& held)
+{
+    Point pos = player->GetPositionComponent()->GetPosition();
+    pos.y -= (player->GetPhysicsComponent()->GetBodyHeight() +
+              held->GetPhysicsComponent()->GetBodyHeight()) * 0.5;
+    m_pPhysics->VSetPosition(held->GetGUID(), pos);
+    held->GetPositionComponent()->SetPosition(pos);
+    IEventMgr::Get()->VTriggerEvent(IEventDataPtr(new EventData_Move_Actor(held->GetGUID(), pos)));
+}
+
+void ClawGameLogic::EndGrab(bool launch)
+{
+    if (!m_Held) return;
+    auto held = VGetActor(m_Held).lock();
+    auto player = VGetActor(m_Grabber).lock();
+    uint32 id = m_Held;
+    m_Held = INVALID_ACTOR_ID;
+    if (!held) return;
+    held->SetCarriedOrThrown(false);
+    auto* health = held->GetRawComponent<HealthComponent>();
+    if (!health || health->GetHealth() <= 0) return;
+    m_pPhysics->VActivate(id);
+    if (!launch || !player) return;
+
+    bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
+    double charge = m_ChargeMs / 750.0;
+    m_pPhysics->SetVelocity(id, Point((left ? -1 : 1) * (4 + 5 * charge), -3 - 2 * charge));
+    held->SetCarriedOrThrown(true);
+    m_Throws.push_back({id, m_Grabber});
+}
+
+void ClawGameLogic::UpdateThrows()
+{
+    for (auto it = m_Throws.begin(); it != m_Throws.end(); )
+    {
+        auto actor = VGetActor(it->actor).lock();
+        auto* health = actor ? actor->GetRawComponent<HealthComponent>() : nullptr;
+        if (!health || health->GetHealth() <= 0)
+        {
+            if (actor) actor->SetCarriedOrThrown(false);
+            it = m_Throws.erase(it);
+            continue;
+        }
+        SDL_Rect area = m_pPhysics->VGetAABB(it->actor, true);
+        bool hit = m_pPhysics->VHasSolidContact(it->actor);
+        for (auto targetId : m_pPhysics->VGetGrabTargets(area))
+        {
+            if (targetId == it->actor) continue;
+            auto target = VGetActor(targetId).lock();
+            auto* enemy = target ? target->GetRawComponent<EnemyAIComponent>() : nullptr;
+            auto* victim = target ? target->GetRawComponent<HealthComponent>() : nullptr;
+            if (!enemy || !enemy->CanBeLifted() || !victim || victim->GetHealth() <= 0) continue;
+            victim->AddHealth(-victim->GetHealth(), DamageType_MeleeAttack,
+                              target->GetPositionComponent()->GetPosition(), it->source);
+            hit = true;
+        }
+        if (!hit) { ++it; continue; }
+
+        actor->SetCarriedOrThrown(false);
+        health->AddHealth(-1, DamageType_MeleeAttack, actor->GetPositionComponent()->GetPosition(), it->source);
+        it = m_Throws.erase(it);
+    }
+}
+
+void ClawGameLogic::VOnUpdate(uint32 msDiff)
+{
+    BaseGameLogic::VOnUpdate(msDiff);
+    if (!IsRunning() || m_GameState != GameState_IngameRunning) return;
+    if (m_Held)
+    {
+        auto player = VGetActor(m_Grabber).lock();
+        auto held = VGetActor(m_Held).lock();
+        auto* claw = player ? player->GetRawComponent<ClawControllableComponent>() : nullptr;
+        if (!claw || !held || !claw->InPhysicsCapableState() || claw->IsActorFrozen() ||
+            held->GetRawComponent<HealthComponent>()->GetHealth() <= 0)
+            EndGrab(false);
+        else
+        {
+            m_ChargeMs = (std::min)(750u, m_ChargeMs + msDiff);
+            PositionHeldActor(player, held);
+        }
+    }
+    UpdateThrows();
 }
 
 void ClawGameLogic::VAddView(shared_ptr<IGameView> pView, uint32 actorId)

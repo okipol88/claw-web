@@ -45,6 +45,7 @@ public:
     float GetFriction() { return m_Friction; }
     float GetDensity() { return m_Density; }
 
+    FixtureType GetFixtureType() const { return m_ActorBodyDef.fixtureType; }
     Point GetBodySize() const { return m_ActorBodyDef.size; }
     double GetBodyWidth() const { return m_ActorBodyDef.size.x; }
     double GetBodyHeight() const { return m_ActorBodyDef.size.y; }

@@ -26,6 +26,9 @@ public:
     void PostPostInit();
     void Destroy();
     void Update(uint32_t msDiff);
+    // Box2D continues to move thrown actors while their movement AI is suspended.
+    void SetCarriedOrThrown(bool value) { m_CarriedOrThrown = value; }
+    bool IsCarriedOrThrown() const { return m_CarriedOrThrown; }
 
     std::string ToXML();
 
@@ -110,6 +113,7 @@ public:
 private:
     friend class ActorFactory;
 
+    bool m_CarriedOrThrown = false;
     uint32_t _GUID;
     std::string _name;
 

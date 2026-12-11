@@ -3,6 +3,7 @@
 #include "Engine/Events/EventMgr.h"
 #include "Engine/Events/Events.h"
 #include "ClawEvents.h"
+#include "ClawGameLogic.h"
 #include "Engine/GameApp/BaseGameApp.h"
 #include "Engine/GameApp/HapticFeedback.h"
 #include "Engine/UserInterface/Touch/TouchRecognizers/TapRecognizer.h"
@@ -69,11 +70,17 @@ void ActorController::OnUpdate(uint32 msDiff)
         // dropped while the menu is open. Without this, releasing/centering the
         // stick during the pause is never registered, so the stale value would
         // keep moving the character the moment the menu closes.
+        m_SwordDelayMs = 0;
         m_GamepadMoveX = 0.0f;
         m_GamepadMoveY = 0.0f;
         return;
     }
 
+    if (m_SwordDelayMs > 0)
+    {
+        m_SwordDelayMs -= msDiff;
+        if (m_SwordDelayMs <= 0) HandleAction(ActionType_Attack);
+    }
     int count;
     SDL_PumpEvents();
     m_pKeyStates = SDL_GetKeyboardState(&count);
@@ -129,7 +136,7 @@ void ActorController::OnUpdate(uint32 msDiff)
         {
             climbY += 5.0;
         }
-        if (m_InputKeys[SDLK_UP])
+        if (m_InputKeys[SDLK_UP] && !m_GrabPressed)
         {
             climbY -= 5.0;
         }
@@ -165,8 +172,39 @@ void ActorController::OnUpdate(uint32 msDiff)
     }
 }
 
+bool ActorController::HandleGrabKey(SDL_Keycode key, bool pressed)
+{
+    if (key != SDLK_z && key != SDLK_UP && key != SDLK_LCTRL && key != SDLK_RCTRL) return false;
+    m_InputKeys[key] = pressed;
+    bool chord = m_InputKeys[SDLK_UP] && (m_InputKeys[SDLK_LCTRL] || m_InputKeys[SDLK_RCTRL]);
+    bool grab = chord || m_InputKeys[SDLK_z];
+    if (grab != m_GrabPressed)
+    {
+        m_GrabPressed = grab;
+        m_SwordDelayMs = 0;
+        auto* game = static_cast<ClawGameLogic*>(g_pApp->GetGameLogic());
+        if (grab) game->BeginGrab(m_pControlledObject->VGetProperties()->GetActorId());
+        else game->EndGrab(!g_pApp->IsMenuActive());
+        return true;
+    }
+    if (grab || key == SDLK_z) return true;
+    if (key == SDLK_LCTRL && !g_pApp->GetControlOptions()->useAlternateControls)
+    {
+        // Give a Ctrl-first chord a brief window before committing the sword swing.
+        if (pressed) m_SwordDelayMs = 65;
+        else if (m_SwordDelayMs > 0)
+        {
+            m_SwordDelayMs = 0;
+            if (!g_pApp->IsMenuActive()) HandleAction(ActionType_Attack);
+        }
+        return true;
+    }
+    return false;
+}
+
 bool ActorController::VOnKeyDown(SDL_Keycode key)
 {
+    if (HandleGrabKey(key, true)) return true;
     if (g_pApp->GetControlOptions()->useAlternateControls)
     {
         if (key == SDLK_e)
@@ -187,11 +225,6 @@ bool ActorController::VOnKeyDown(SDL_Keycode key)
             HandleAction(ActionType_Fire);
             return true;
         }
-        else if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LCTRL)
-        {
-            HandleAction(ActionType_Attack);
-            return true;
-        }
         else if (SDL_GetScancodeFromKey(key) == SDL_SCANCODE_LSHIFT)
         {
             HandleAction(ActionType_Change_Ammo_Type);
@@ -206,6 +239,7 @@ bool ActorController::VOnKeyDown(SDL_Keycode key)
 
 bool ActorController::VOnKeyUp(SDL_Keycode key)
 {
+    if (HandleGrabKey(key, false)) return true;
     if (g_pApp->GetControlOptions()->useAlternateControls)
     {
 
