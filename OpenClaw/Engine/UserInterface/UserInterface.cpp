@@ -620,6 +620,8 @@ void ScreenElementMenu::VOnRender(uint32 msDiff)
 
 bool ScreenElementMenu::VOnEvent(SDL_Event& evt)
 {
+    if (g_pApp->GetGameLogic()->GetGameState() == GameState_Cutscene)
+        return true;
     return m_pActiveMenuPage->VOnEvent(evt);
 }
 
@@ -1712,6 +1714,7 @@ bool ScreenElementMenuItem::Initialize(TiXmlElement* pElem)
 {
     SetPointIfDefined(&m_Position, pElem->FirstChildElement("Position"), "x", "y");
     SetPointIfDefined(&m_DefaultPosition, pElem->FirstChildElement("Position"), "x", "y");
+    ParseValueFromXmlElem(&m_Movie, pElem->FirstChildElement("Movie"));
     ParseValueFromXmlElem(&m_Name, pElem->FirstChildElement("Name"));
 
     std::string menuItemStateStr;
@@ -2002,6 +2005,13 @@ bool ScreenElementMenuItem::Press()
 {
     if (CanBeFocused())
     {
+        if (!m_Movie.empty())
+        {
+            Focus();
+            g_pApp->GetGameLogic()->VPlayCutscene(m_Movie);
+            return true;
+        }
+
         if (m_GeneratedEventList.empty())
         {
             LOG_WARNING("No press events for item: " + m_Name);

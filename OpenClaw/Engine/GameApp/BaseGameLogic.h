@@ -136,6 +136,7 @@ protected:
     shared_ptr<GameSaveMgr> m_pGameSaveMgr;
 
     shared_ptr<IGenericVideo> m_pActiveVideo;
+    bool m_replayingMovie = false;
 
     int m_SelectedLevel;
 

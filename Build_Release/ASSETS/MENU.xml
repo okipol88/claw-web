@@ -44,7 +44,7 @@
             <Name>REPLAY_MOVIES_BUTTON</Name>
             <Type>Button</Type>
             <Hotkey>R</Hotkey>
-            <State>Disabled</State>
+            <State>Inactive</State>
             <InactiveImage>/STATES/MENU/IMAGES/MAIN/005_REPLAYMOVIES.PCX</InactiveImage>
             <ActiveImage>/STATES/MENU/IMAGES/MAIN/006_REPLAYMOVIES.PCX</ActiveImage>
             <DisabledImage>/STATES/MENU/IMAGES/MAIN/007_REPLAYMOVIES.PCX</DisabledImage>
@@ -110,6 +110,126 @@
         <!-- QUIT_BUTTON removed for WASM build - users can just close browser tab -->
     </MenuPage>
     
+    <MenuPage>
+        <PageName>MenuPage_ReplayMovies</PageName>
+        <KeyboardEvent>
+            <KeyType>Escape</KeyType>
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </KeyboardEvent>
+        <MenuItem>
+            <Name>REPLAY_TITLE</Name>
+            <Type>Text</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/033_TITLE.PCX</InactiveImage>
+            <Position x="134" y="157" />
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_INTRO</Name>
+            <Type>Button</Type>
+            <State>Active</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/004_MOVIETWO.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/005_MOVIETWO.PCX</ActiveImage>
+            <Position x="63" y="203" />
+            <Movie>videos/INTRO.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_ESCAPE</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/007_MOVIETHREE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/008_MOVIETHREE.PCX</ActiveImage>
+            <Position x="415" y="203" />
+            <Movie>videos/ESCAPE.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_OUT_OF_THE_WOODS</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/010_MOVIEFOUR.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/011_MOVIEFOUR.PCX</ActiveImage>
+            <Position x="29" y="240" />
+            <Movie>videos/OUT_OF_THE_WOODS.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_THE_TAVERN</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/013_MOVIEFIVE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/014_MOVIEFIVE.PCX</ActiveImage>
+            <Position x="381" y="240" />
+            <Movie>videos/THE_TAVERN.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_THE_CHASE</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/016_MOVIESIX.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/017_MOVIESIX.PCX</ActiveImage>
+            <Position x="89" y="277" />
+            <Movie>videos/THE_CHASE.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_REUNION</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/019_MOVIESEVEN.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/020_MOVIESEVEN.PCX</ActiveImage>
+            <Position x="407" y="277" />
+            <Movie>videos/REUNION.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_TIGER_ISLAND</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/022_MOVIEEIGHT.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/023_MOVIEEIGHT.PCX</ActiveImage>
+            <Position x="71" y="314" />
+            <Movie>videos/TIGER_ISLAND.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_WE_MEET_AGAIN</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/025_MOVIENINE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/026_MOVIENINE.PCX</ActiveImage>
+            <Position x="359" y="314" />
+            <Movie>videos/WE_MEET_AGAIN.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_THE_CEREMONY</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/028_MOVIETEN.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/029_MOVIETEN.PCX</ActiveImage>
+            <Position x="208" y="351" />
+            <Movie>videos/THE_CEREMONY.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_COMBINED</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/001_MOVIEONE.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/002_MOVIEONE.PCX</ActiveImage>
+            <Position x="160" y="390" />
+            <Movie>videos/COMBINED.mp4</Movie>
+        </MenuItem>
+        <MenuItem>
+            <Name>REPLAY_BACK</Name>
+            <Type>Button</Type>
+            <State>Inactive</State>
+            <InactiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/031_BACK.PCX</InactiveImage>
+            <ActiveImage>/STATES/MENU/IMAGES/MAIN/REPLAYMOVIES/032_BACK.PCX</ActiveImage>
+            <Position x="278" y="431" />
+            <GeneratedEvent>
+                <Type>SwitchPage</Type>
+                <PageName>MenuPage_Main</PageName>
+            </GeneratedEvent>
+        </MenuItem>
+    </MenuPage>
+
     <!-- SINGLE PLAYER PAGE -->
     <MenuPage>
         <PageName>MenuPage_SinglePlayer</PageName>

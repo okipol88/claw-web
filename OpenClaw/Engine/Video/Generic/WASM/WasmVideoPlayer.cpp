@@ -3,217 +3,127 @@
 
 #ifdef __EMSCRIPTEN__
 
-// Extern functions defined in our JS library/bridge
-extern "C" {
-// These would be implemented in a --js-library file or embedded JS
-int GenericVideo_CreatePlayer();
-void GenericVideo_DestroyPlayer(int handle);
-void GenericVideo_Load(int handle, const char *url);
-void GenericVideo_Play(int handle);
-void GenericVideo_Pause(int handle);
-void GenericVideo_Seek(int handle, double time);
-// ...
-}
-
-// Mock implementation using inline JS for self-containment if library not
-// linked In a real scenario, these would be in a generic_video_bridge.js
-
 EM_JS(int, js_CreatePlayer, (), {
-  if (!Module.genericVideoPlayers)
-    Module.genericVideoPlayers = {};
-  var id = Object.keys(Module.genericVideoPlayers).length + 1;
-  Module.genericVideoPlayers[id] = {
-    video : document.createElement('video'),
-    ready : false
-  };
-  // Note: This is an HTMLVideoElement fallback for quick demo.
-  // True WebCodecs implementation requires intricate JS logic involving
-  // VideoDecoder, mp4box.js (demuxing), etc., which is too large for inline
-  // EM_JS. We will stick to HTML5 Video for the "Generic Reusable"
-  // proof-of-concept unless the user provided the specific JS libraries for
-  // WebCodecs. Given the prompt "trying to use latest available apis...
-  // especially for video", we should aim for WebCodecs, but without a demuxer
-  // library it's hard. We will use Video Element -> importExternalTexture
-  // (WebGPU) bridge as minimal "high perf" path.
-  return id;
-});
-
-EM_JS(void, js_DestroyPlayer, (int id), {
-  if (Module.genericVideoPlayers && Module.genericVideoPlayers[id]) {
-    var player = Module.genericVideoPlayers[id];
-    if (player.keyHandler) {
-      document.removeEventListener('keydown', player.keyHandler, true);
-      player.keyHandler = null;
-    }
-    if (player.video && player.video.parentNode) {
-      player.video.parentNode.removeChild(player.video);
-    }
-    delete Module.genericVideoPlayers[id];
-  }
+  Module.genericVideoPlayers = Module.genericVideoPlayers || {};
+  Module.nextVideoId = (Module.nextVideoId || 0) + 1;
+  Module.genericVideoPlayers[Module.nextVideoId] = {};
+  return Module.nextVideoId;
 });
 
 EM_JS(void, js_LoadVideo, (int id, const char *url), {
   var player = Module.genericVideoPlayers[id];
-  if (player) {
-    player.ended = false;
-    player.error = false;
-    player.video.crossOrigin = "anonymous";
-    player.video.src = UTF8ToString(url);
-    player.video.onended = function() {
-      player.ended = true;
-      if (player.keyHandler) {
-        document.removeEventListener('keydown', player.keyHandler, true);
-        player.keyHandler = null;
-      }
-      // Remove video element from DOM when playback ends
-      if (player.video.parentNode) {
-        player.video.parentNode.removeChild(player.video);
-      }
-    };
-    player.video.onerror = function() {
-      player.error = true;
-
-      if (player.keyHandler) {
-        document.removeEventListener('keydown', player.keyHandler, true);
-        player.keyHandler = null;
-      }
-      // Remove video element on error too
-      if (player.video.parentNode) {
-        player.video.parentNode.removeChild(player.video);
-      }
-    };
-  }
-});
-
-EM_JS(void, js_StopVideo, (int id), {
-  var player =
-      Module.genericVideoPlayers ? Module.genericVideoPlayers[id] : null;
-  if (!player || !player.video)
-    return;
-
-  try {
-    player.video.pause();
-    player.video.currentTime = 0;
-  } catch (e) {
-  }
-
-  player.ended = true;
-
-  if (player.keyHandler) {
-    document.removeEventListener('keydown', player.keyHandler, true);
-    player.keyHandler = null;
-  }
-
-  if (player.gamepadPollId) {
-    cancelAnimationFrame(player.gamepadPollId);
-    player.gamepadPollId = null;
-  }
-
-  if (player.video.parentNode) {
-    player.video.parentNode.removeChild(player.video);
-  }
-
-  if (Module['canvas'] && Module['canvas'].focus) {
-    Module['canvas'].focus();
-  } else {
-    var c = document.querySelector('canvas');
-    if (c && c.focus)
-      c.focus();
-  }
-});
-
-EM_JS(int, js_GetVideoState, (int id), {
-  var player = Module.genericVideoPlayers[id];
-  if (!player || !player.video)
-    return 0;
-
-  var state = 0;
-  if (!player.video.paused)
-    state |= 1; // Playing
-  if (player.ended)
-    state |= 2; // Ended
-  if (player.ready)
-    state |= 4; // Ready
-  if (player.error)
-    state |= 8; // Error
-
-  return state;
+  player.path = UTF8ToString(url);
+  // Load runs before the engine switches from menu to cutscene.
+  player.replay = Module['_GetJSGameState']() === 1;
 });
 
 EM_JS(void, js_PlayVideo, (int id), {
   var player = Module.genericVideoPlayers[id];
-  if (player && player.video) {
-    // Remove old handlers
-    if (player.keyHandler) {
-      document.removeEventListener('keydown', player.keyHandler, true);
-      player.keyHandler = null;
-    }
-    if (player.gamepadPollId) {
-      cancelAnimationFrame(player.gamepadPollId);
-      player.gamepadPollId = null;
-    }
-
-    // Keyboard skip handler
-    player.keyHandler = function(e) {
-      if (e.key == 'Escape' || e.key == 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        js_StopVideo(id);
-      }
-    };
-    document.addEventListener('keydown', player.keyHandler, true);
-
-    // Gamepad skip handler - poll for Start (9) or A (0) button
-    var lastButtonStates = {};
-    function pollGamepadForSkip() {
-      if (player.ended) return;
-
-      var gamepads = navigator.getGamepads();
-      for (var i = 0; i < 4; i++) {
-        var gp = gamepads[i];
-        if (gp && gp.connected) {
-          // Check A button (0) and Start button (9)
-          var skipButtons = [0, 9];
-          for (var j = 0; j < skipButtons.length; j++) {
-            var btn = skipButtons[j];
-            if (gp.buttons[btn]) {
-              var pressed = gp.buttons[btn].pressed;
-              var key = i + '_' + btn;
-              var wasPressed = lastButtonStates[key] || false;
-              if (pressed && !wasPressed) {
-                console.log('[Video] Gamepad button ' + btn + ' pressed - skipping video');
-                js_StopVideo(id);
-                return;
-              }
-              lastButtonStates[key] = pressed;
-            }
-          }
-        }
-      }
-      player.gamepadPollId = requestAnimationFrame(pollGamepadForSkip);
-    }
-    player.gamepadPollId = requestAnimationFrame(pollGamepadForSkip);
-
-    // Attach video to gameContainer so it's included in fullscreen context
-    var gameContainer = document.getElementById('gameContainer');
-    if (!gameContainer) {
-      gameContainer = document.body;
-    }
-
-    player.video.style.position = 'absolute';
-    player.video.style.top = '0';
-    player.video.style.left = '0';
-    player.video.style.width = '100%';
-    player.video.style.height = '100%';
-    player.video.style.objectFit = 'contain'; // Maintain aspect ratio
-    player.video.style.zIndex = '10'; // Above canvas
-    player.video.style.backgroundColor = '#000';
-    gameContainer.appendChild(player.video);
-
-    player.video.play().catch(function(err) {
-      player.error = true;
-    });
+  if (player.finish && !player.ended) {
+    player.play();
+    return;
   }
+  player.ended = false;
+  var layer = document.createElement('div');
+  layer.style.cssText = 'position:absolute;inset:0;z-index:10000;background:black;display:grid;place-items:center;color:white;text-align:center;font:20px sans-serif;cursor:pointer;touch-action:none';
+  var video = player.video = document.createElement('video');
+  video.playsInline = true;
+  video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain';
+  var message = document.createElement('div');
+  message.style.cssText = 'position:relative;padding:1em;white-space:pre-line;line-height:1.6';
+  message.textContent = 'Loading movie…  Esc or tap to skip';
+  layer.append(video, message);
+  (document.getElementById('gameContainer') || document.body).appendChild(layer);
+
+  var music = window.musicGainNode;
+  var oldGain = music && music.gain.value;
+  if (music) music.gain.value = 0;
+  var blocked = false;
+  var failed = false;
+  var finish = player.finish = function() {
+    if (player.ended) return;
+    player.ended = true;
+    window.removeEventListener('keydown', key, true);
+    cancelAnimationFrame(player.poll);
+    video.onended = video.onerror = video.onplaying = null;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    layer.remove();
+    if (music) music.gain.value = oldGain;
+    if (Module['canvas']) Module['canvas'].focus();
+  };
+  function fail() {
+    if (player.ended || failed) return;
+    failed = true;
+    blocked = false;
+    video.pause();
+    if (!player.replay) {
+      finish();
+      return;
+    }
+    message.textContent = 'Cannot play ' + player.path + '\nCheck the filename and browser codec support.\nPress Esc or tap to return.';
+  }
+  player.play = function() {
+    blocked = false;
+    video.play().catch(function(error) {
+      if (player.ended || failed) return;
+      if (error.name === 'NotAllowedError') {
+        blocked = true;
+        message.textContent = 'Click or press Enter to play. Esc to skip.';
+      } else {
+        fail();
+      }
+    });
+  };
+  function activate() {
+    if (blocked) player.play();
+    else finish();
+  }
+  function key(e) {
+    if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.key === 'Escape') finish();
+    else activate();
+  }
+  window.addEventListener('keydown', key, true);
+  layer.onclick = activate;
+  // A held menu selection must be released before it can skip the movie.
+  var held = true;
+  function poll() {
+    var pressed = Array.from(navigator.getGamepads()).some(function(pad) {
+      return pad && [0, 9].some(function(i) {
+        return pad.buttons[i] && pad.buttons[i].pressed;
+      });
+    });
+    if (pressed && !held) activate();
+    held = pressed;
+    if (!player.ended) player.poll = requestAnimationFrame(poll);
+  }
+  if (navigator.getGamepads) poll();
+  video.onended = finish;
+  video.onerror = fail;
+  video.onplaying = function() { message.textContent = ''; };
+  video.src = player.path;
+  player.play();
+});
+
+EM_JS(void, js_StopVideo, (int id), {
+  var player = Module.genericVideoPlayers[id];
+  if (player && player.finish) player.finish();
+});
+
+EM_JS(void, js_DestroyPlayer, (int id), {
+  var player = Module.genericVideoPlayers[id];
+  if (player && player.finish) player.finish();
+  delete Module.genericVideoPlayers[id];
+});
+
+EM_JS(int, js_HasEnded, (int id), {
+  var player = Module.genericVideoPlayers[id];
+  return !player || player.ended;
 });
 
 EM_JS(void, js_PauseVideo, (int id), {
@@ -258,15 +168,8 @@ void WasmVideoPlayer::Seek(double timeSeconds) {
 }
 
 void WasmVideoPlayer::Update(float deltaTime) {
-  int state = js_GetVideoState(m_jsPlayerHandle);
-  m_isPlaying = (state & 1) != 0;
-  bool ended = (state & 2) != 0;
-  bool error = (state & 8) != 0;
-
-  if ((ended || error) && m_isPlaying) {
-    m_isPlaying = false;
+  if (m_isPlaying && js_HasEnded(m_jsPlayerHandle))
     OnVideoEnded();
-  }
 }
 
 void WasmVideoPlayer::OnVideoEnded() {

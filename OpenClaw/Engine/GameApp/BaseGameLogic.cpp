@@ -212,11 +212,14 @@ bool BaseGameLogic::VEnterMenu(const char* xmlMenuResource)
 void BaseGameLogic::VPlayCutscene(const std::string& videoSource)
 {
     LOG("Playing cutscene: " + videoSource);
+    if (!g_pApp->GetVideoModule() || m_pActiveVideo)
+        return;
     m_pActiveVideo = g_pApp->GetVideoModule()->CreateVideoPlayer();
     if (m_pActiveVideo)
     {
         if (m_pActiveVideo->Load(videoSource))
         {
+            m_replayingMovie = m_GameState == GameState_Menu;
             m_pActiveVideo->Play();
             VChangeState(GameState_Cutscene);
         }
@@ -885,7 +888,7 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
     m_Lifetime += msDiff;
 
     // TODO: This is code duplication, should think of better way
-    if (!m_bRunning)
+    if (!m_bRunning && m_GameState != GameState_Cutscene)
     {
         for (auto &pGameView : m_GameViews)
         {
@@ -1034,7 +1037,12 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
 
 void BaseGameLogic::VChangeState(GameState newState)
 {
-    if (newState == GameState_Menu)
+    // A replay leaves the existing menu and its selection intact.
+    if (newState == GameState_Menu && m_replayingMovie)
+    {
+        m_replayingMovie = false;
+    }
+    else if (newState == GameState_Menu)
     {
         // Unload level if applicable
         UnloadLevel();

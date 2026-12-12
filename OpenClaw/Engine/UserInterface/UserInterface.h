@@ -40,7 +40,7 @@ enum MenuPage
     // Pages accessible from MenuPage_Main
     MenuPage_SinglePlayer,
     MenuPage_Multiplayer,                  // Unused
-    MenuPage_ReplayMovies,                 // Unused
+    MenuPage_ReplayMovies,
     MenuPage_Options, 
     MenuPage_Credits,                      
     MenuPage_Help,                         
@@ -355,6 +355,7 @@ public:
 
 private:
     std::string m_Name;
+    std::string m_Movie;
     MenuItemState m_State;
     Point m_DefaultPosition;
     Point m_Position;
