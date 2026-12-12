@@ -1249,7 +1249,7 @@
 
       // Keep the generated loader, WASM and packaged data on one cache key.
       function gameAssetUrl(name) {
-        return name + "?build=grab-9.2-e5e251e0";
+        return name + "?build=grab-10.0";
       }
 
       // Emscripten structure
@@ -1399,6 +1399,7 @@
     </script>
 
     <!-- Main ES Module - loads all dependencies and exposes functions to window -->
+    <script src="throw-lab.js"></script>
     <script type="module" src="game-init.js"></script>
 
     <!-- Keyboard capture - prevents OS shortcuts from interfering with game -->

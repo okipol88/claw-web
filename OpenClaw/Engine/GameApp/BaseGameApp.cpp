@@ -395,6 +395,19 @@ void BaseGameApp::StepLoop() {
     }
 
     // Accumulate time for fixed timestep updates
+#ifdef __EMSCRIPTEN__
+    bool stepping = false;
+    if (m_pGame && m_pGame->GetGameState() == GameState_IngameRunning && m_pGame->IsRunning()) {
+      double rate = EM_ASM_DOUBLE({ return window.throwLab ? window.throwLab.rate() : 1; });
+      stepping = rate <= 0;
+      if (stepping) {
+        m_accumulator = 0;
+        frameTime = rate < 0 ? m_fixedTimestep : 0;
+      } else {
+        frameTime *= rate;
+      }
+    }
+#endif
     m_accumulator += frameTime;
 
 // Handle all input events
@@ -454,6 +467,9 @@ void BaseGameApp::StepLoop() {
       // previous/current positions by this alpha, so motion stays smooth even when
       // the display refreshes faster than the fixed logic rate.
       m_alpha = m_accumulator / m_fixedTimestep;
+#ifdef __EMSCRIPTEN__
+      if (stepping) m_alpha = 1.0;
+#endif
 
       // Render every frame. The main loop is driven by requestAnimationFrame, which
       // is already synced to the display's refresh rate — so rendering adapts to the

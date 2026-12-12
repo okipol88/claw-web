@@ -11,7 +11,7 @@ of kegs is just before the ladder. Officers patrol the platforms above it.
 3. Tap to throw, then compare with a three-second hold on flat ground.
    Allow a 150 ms pickup and at least 150 ms of visible wind-up. The
    350 ms follow-through should begin with release. Horizontal launch
-   speed scales from 1x to 3x, while vertical speed stays constant per type.
+   speed scales from 1x to 4.5x, while vertical speed stays constant per type.
 4. Watch the descent. A keg rotates and explodes on impact. The officer
    stays sideways until contact. Check both directions.
 5. Keep Z down and walk off the platform at the ladder gap. Claw and
@@ -32,8 +32,8 @@ follows the hands. Walking resumes the original carry cycle. Release while
 walking to see the charged pose before the throw.
 
 Measure horizontal displacement from release to first impact in world
-pixels. A throw costs 2 HP plus 1 per complete 12 pixels beyond 50, up
-to 10 HP at 146 pixels. Test a short throw against a wall and a long
+pixels. A throw costs 2 HP plus 1 per complete 21 pixels beyond 50, up
+to 10 HP at 218 pixels. Test a short throw against a wall and a long
 throw on clear ground. Both the thrown enemy and any liftable enemy
 directly struck take impact damage. Kegs still explode separately.
 A ledge drop costs 1 HP regardless of the previous charge.
@@ -50,3 +50,21 @@ Try a throw into a wall above the floor. The officer should remain
 sideways while falling, take damage once and start recovery on landing.
 A lethal hit should proceed directly to death. A keg should explode
 without waiting. Restarting the level should clear any recovery in progress.
+
+## Throw Lab
+
+Append `?debug=1` to the game URL. The overlay appears during gameplay.
+The maximum slider changes only horizontal launch speed for this session
+(3× to 6×). At 3× the endpoint matches v9.2, with the new charge curve.
+The normal game uses 4.5×. The default multipliers at 0, 0.5, 1, 2 and
+3 seconds are 1, 1.35, 1.8, 3.2 and 4.5, interpolated between points.
+
+The dotted arc uses current grip position, launch velocity and gravity.
+It assumes free flight. Walls, enemies, platforms and a change of grip
+during wind-up can move the actual impact. The distance shown after
+impact measures horizontal world pixels from release. Frame is the
+player's sprite image ID. Boxes show physics bounds, including the
+carried body's last active bounds translated to its current position.
+
+Use Pause and Step for one simulation tick per click. Quarter speed
+changes simulation time only. Return to 1× to resume normal play.

@@ -1,5 +1,9 @@
 #include "ClawGameLogic.h"
 #include "ThrowTuning.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include "Engine/Scene/SceneNodes.h"
+#endif
 #include "Engine/Actor/Components/AnimationComponent.h"
 #include "Engine/Actor/Components/Animation.h"
 #include "ClawHumanView.h"
@@ -22,7 +26,14 @@
 
 namespace
 {
-constexpr uint32 kThrowChargeMs = ThrowTuning::FullChargeMs;
+double ThrowSpeed(bool keg, unsigned charge)
+{
+    double maximum = ThrowTuning::MaxMultiplier;
+#ifdef __EMSCRIPTEN__
+    maximum = EM_ASM_DOUBLE({ return window.throwLab ? window.throwLab.maximum : $0; }, maximum);
+#endif
+    return ThrowTuning::LaunchSpeed(keg, charge, maximum);
+}
 constexpr uint32 kLiftMs = 150;
 constexpr uint32 kWindupMs = 150;
 
@@ -108,6 +119,9 @@ void ClawGameLogic::VChangeState(GameState newState)
             }
         }
         m_Throws.clear();
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ if (window.throwLab) window.throwLab.reset(); });
+#endif
     }
     BaseGameLogic::VChangeState(newState);
 }
@@ -161,11 +175,17 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
     if (!m_Held) return;
     auto held = VGetActor(m_Held).lock();
     m_Grabber = playerId;
-    m_CarryMs = m_ChargeMs = m_LiftMs = m_WindupMs = 0;
+    m_CarryMs = m_ChargeTicks = m_ChargeMs = m_LiftMs = m_WindupMs = 0;
     m_ReleaseQueued = false;
     m_GrabOrigin = origin;
     const auto body = m_pPhysics->VGetAABB(playerId, true);
     const auto target = m_pPhysics->VGetAABB(m_Held, true);
+#ifdef __EMSCRIPTEN__
+    // Deactivated Box2D fixtures have no live broad-phase proxy while carried.
+    m_GripBounds = target;
+    m_GripBounds.x -= int(held->GetPositionComponent()->GetPosition().x);
+    m_GripBounds.y -= int(held->GetPositionComponent()->GetPosition().y);
+#endif
     m_SettlingFromKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg &&
         abs(body.y + body.h - target.y) <= 8 &&
         body.x < target.x + target.w && body.x + body.w > target.x;
@@ -234,6 +254,10 @@ void ClawGameLogic::ReleaseHeld(Release reason)
     m_Throws.push_back({id, m_Grabber, held->GetPositionComponent()->GetPosition().x, !launch});
     const bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
     const bool isKeg = held->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ if (window.throwLab) window.throwLab.release($0,$1,$2,$3); },
+           id, m_Throws.back().releaseX, chargeMs, int(launch));
+#endif
     if (!launch)
     {
         // Detach without a throw impulse. Keep AI suspended until impact.
@@ -242,13 +266,10 @@ void ClawGameLogic::ReleaseHeld(Release reason)
         m_pPhysics->SetVelocity(id, Point(velocity.x * 0.85, (std::max)(0.0, velocity.y)));
         return;
     }
-    // Keep the lift similar at all charges. At full charge the throw travels
-    // about three times as far as a tap on level ground.
-    const double horizontalSpeed = ThrowTuning::LaunchSpeed(isKeg, chargeMs);
-    // Approximate the clip's 0.28 s (keg) and 0.25 s (enemy) rise times.
-    m_pPhysics->VSetGravityScale(id, isKeg ? 3.0f : 2.7f);
+    const double horizontalSpeed = ThrowSpeed(isKeg, chargeMs);
+    m_pPhysics->VSetGravityScale(id, ThrowTuning::GravityScale(isKeg));
     m_pPhysics->SetVelocity(id, Point(left ? -horizontalSpeed : horizontalSpeed,
-                                     isKeg ? -8.2 : -6.6));
+                                     -ThrowTuning::Lift(isKeg)));
 }
 
 void ClawGameLogic::UpdateThrows(uint32 msDiff)
@@ -318,6 +339,10 @@ void ClawGameLogic::UpdateThrows(uint32 msDiff)
 
             actor->GetPhysicsComponent()->RestoreGravityScale();
             health->AddHealth(keg ? -1 : -damage, DamageType_None, impact, it->source);
+#ifdef __EMSCRIPTEN__
+            EM_ASM({ if (window.throwLab) window.throwLab.land($0,$1,$2,$3); },
+                   it->actor, fabs(impact.x - it->releaseX), keg ? 0 : damage, health->GetHealth());
+#endif
             if (keg || health->GetHealth() <= 0)
             {
                 actor->SetCarriedOrThrown(false);
@@ -389,8 +414,9 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
                 return;
             }
 
-            if (!m_ReleaseQueued)
-                m_ChargeMs = (std::min)(kThrowChargeMs, m_ChargeMs + msDiff);
+            if (!m_ReleaseQueued && m_ChargeMs < ThrowTuning::FullChargeMs)
+                m_ChargeMs = ThrowTuning::ChargeTime(++m_ChargeTicks,
+                    g_pApp->GetGlobalOptions()->gameLogicFps);
             const bool lifting = m_LiftMs < kLiftMs;
             m_LiftMs = (std::min)(kLiftMs, m_LiftMs + msDiff);
             const bool windup = !lifting && (m_ReleaseQueued ||
@@ -405,7 +431,64 @@ void ClawGameLogic::VOnUpdate(uint32 msDiff)
                 m_WindupMs = windup ? (std::min)(kWindupMs, m_WindupMs + msDiff) : 0;
         }
     }
+#ifdef __EMSCRIPTEN__
+    if (EM_ASM_INT({ return window.throwLab ? 1 : 0; })) ReportThrows();
+#endif
 }
+
+#ifdef __EMSCRIPTEN__
+void ClawGameLogic::ReportThrows()
+{
+    auto player = GetClawActor();
+    auto camera = g_pApp->GetHumanView()->GetCamera();
+    if (!player || !camera || !m_pPhysics) return;
+    auto view = camera->GetCameraRect();
+    auto* anim = player->GetRawComponent<AnimationComponent>();
+    int frame = anim && anim->GetCurrentAnimation() ?
+        anim->GetCurrentAnimation()->GetCurrentAnimationFrame()->imageId : -1;
+    EM_ASM({ window.throwLab.begin($0,$1,$2,$3,$4,$5,$6); },
+        view.x, view.y, view.w, view.h, frame, m_ChargeMs, ThrowTuning::FullChargeMs);
+
+    auto targets = m_pPhysics->VGetGrabTargets(view);
+    targets.push_back(player->GetGUID());
+    if (m_Held) targets.push_back(m_Held);
+    for (auto id : targets)
+    {
+        auto actor = VGetActor(id).lock();
+        if (!actor || !actor->GetPhysicsComponent()) continue;
+        auto pos = actor->GetPositionComponent()->GetPosition();
+        auto* hp = actor->GetRawComponent<HealthComponent>();
+        auto* enemy = actor->GetRawComponent<EnemyAIComponent>();
+        auto* state = enemy ? enemy->GetCurrentState() : nullptr;
+        bool keg = actor->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+        const char* label = actor == player ? "Claw" : keg ? "Keg" :
+            state ? state->VGetName() : enemy ? "Enemy" : "Crate";
+        SDL_Rect box;
+        if (id == m_Held)
+        {
+            label = keg ? "Held keg" : "Held enemy";
+            box = m_GripBounds;
+            box.x += int(pos.x);
+            box.y += int(pos.y);
+            bool left = player->GetPhysicsComponent()->GetDirection() == Direction_Left;
+            EM_ASM({ window.throwLab.arc($0,$1,$2,$3,$4); }, pos.x, pos.y,
+                (left ? -1 : 1) * ThrowSpeed(keg, m_ChargeMs) * METERS_TO_PIXELS,
+                ThrowTuning::Lift(keg) * METERS_TO_PIXELS,
+                9.8 * ThrowTuning::GravityScale(keg) * METERS_TO_PIXELS);
+        }
+        else box = m_pPhysics->VGetAABB(id, true);
+        for (const auto& flight : m_Throws)
+        {
+            if (flight.actor != id) continue;
+            label = flight.phase == ThrowPhase::KnockedDown ? "Down" :
+                flight.phase == ThrowPhase::FallingAfterHit ? "Falling" : "Flying";
+            break;
+        }
+        EM_ASM({ window.throwLab.body($0,$1,$2,$3,$4,$5,$6,UTF8ToString($7)); },
+            id, pos.x, box.x, box.y, box.w, box.h, hp ? hp->GetHealth() : -1, label);
+    }
+}
+#endif
 
 void ClawGameLogic::VAddView(shared_ptr<IGameView> pView, uint32 actorId)
 {

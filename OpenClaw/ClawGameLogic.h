@@ -44,6 +44,11 @@ private:
     uint32 m_Grabber = INVALID_ACTOR_ID;
     uint32 m_Held = INVALID_ACTOR_ID;
     uint32 m_ChargeMs = 0;
+    uint32 m_ChargeTicks = 0;
+#ifdef __EMSCRIPTEN__
+    void ReportThrows();
+    SDL_Rect m_GripBounds{};
+#endif
     uint32 m_CarryMs = 0;
     uint32 m_LiftMs = 0;
     uint32 m_WindupMs = 0;
