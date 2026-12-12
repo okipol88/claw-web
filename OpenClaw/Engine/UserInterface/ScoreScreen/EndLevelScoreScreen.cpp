@@ -1,5 +1,6 @@
 #include "EndLevelScoreScreen.h"
 #include "../../GameApp/BaseGameApp.h"
+#include "../../GameApp/BaseGameLogic.h"
 #include "../../Resource/Loaders/PalLoader.h"
 #include "../../Resource/Loaders/PcxLoader.h"
 #include "../../Resource/Loaders/PidLoader.h"
@@ -512,15 +513,11 @@ void ScreenElementScoreScreen::LoadNextLevel()
         return;
     }
 
-    // Specify this
-    int nextLevelNum = m_NextLevelNumber;
-
     m_pProcessMgr->AbortAllProcesses(true);
     SAFE_DELETE(m_pProcessMgr);
     IEventMgr::Get()->VAbortAllEvents();
 
-    IEventDataPtr pEvent(new EventData_Menu_LoadGame(nextLevelNum, false, 0));
-    IEventMgr::Get()->VQueueEvent(pEvent);
+    g_pApp->GetGameLogic()->AdvanceAfterLevel(m_NextLevelNumber - 1);
 }
 
 void ScreenElementScoreScreen::FinishedLoadingRowDelegate(IEventDataPtr pEventData)

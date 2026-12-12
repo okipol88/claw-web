@@ -50,3 +50,29 @@ It saves the logo and any silent clips in an extras subdirectory. Only the ten
 top-level MP4 files are needed on the server. A ten-stream variant without
 the last two clips is also accepted, based on the same ordering.
 Language follows the source audio. Existing files are protected from replacement.
+
+## Automatic story playback
+
+Advance past the completed level's score screen to start its movie.
+Esc, Enter or a tap skips playback. A missing or undecodable movie also
+continues the game. Loading a checkpoint directly bypasses these movies.
+
+| Completed level | Movie | Destination in the current web build |
+| --- | --- | --- |
+| 2 | Escape | Level 3 |
+| 4 | Out of the Woods | Level 5 |
+| 6 | The Tavern | Level 7 |
+| 8 | The Chase | Level 9 |
+| 10 | Reunion | Level 11 |
+| 12 | Tiger Island | Level 13 |
+| 13 | We Meet Again | Main menu |
+
+The web build sets LastImplementedLevel to 13. The level 14 completion
+handler plays The Ceremony and returns to the menu without loading a score
+screen. Level 14 has no playable implementation in this build. Use Replay
+Movies to watch The Ceremony. Changing the level limit alone will not enable it.
+
+For regression testing, finish level 2 with ESCAPE.mp4 present and let it
+end, repeat with Esc, then repeat with the file absent. In each case level 3
+should load once with the carried score and inventory. Verify that level 11
+creates a level 12 checkpoint and level 12 creates a level 13 checkpoint.

@@ -182,6 +182,9 @@ void HumanView::VOnUpdate(uint32 msDiff)
 
 bool HumanView::VOnEvent(SDL_Event& evt)
 {
+    if (g_pApp->GetGameLogic()->GetGameState() == GameState_Cutscene)
+        return true;
+
     // First let console try to eat this event
     if (m_pConsole->OnEvent(evt))
     {

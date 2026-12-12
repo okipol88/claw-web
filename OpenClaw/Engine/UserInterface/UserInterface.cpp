@@ -620,8 +620,6 @@ void ScreenElementMenu::VOnRender(uint32 msDiff)
 
 bool ScreenElementMenu::VOnEvent(SDL_Event& evt)
 {
-    if (g_pApp->GetGameLogic()->GetGameState() == GameState_Cutscene)
-        return true;
     return m_pActiveMenuPage->VOnEvent(evt);
 }
 

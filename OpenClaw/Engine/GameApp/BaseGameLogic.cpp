@@ -209,6 +209,44 @@ bool BaseGameLogic::VEnterMenu(const char* xmlMenuResource)
     return true;
 }
 
+void BaseGameLogic::AdvanceAfterLevel(int finishedLevel)
+{
+    if (m_pActiveVideo)
+        return;
+
+    IEventDataPtr next;
+    if (finishedLevel >= g_pApp->GetDebugOptions()->lastImplementedLevel || finishedLevel >= 14)
+        next.reset(new EventData_Enter_Menu());
+    else
+        next.reset(new EventData_Menu_LoadGame(finishedLevel + 1, false, 0));
+
+    const char* movie = nullptr;
+    switch (finishedLevel)
+    {
+        case 2:  movie = "videos/ESCAPE.mp4"; break;
+        case 4:  movie = "videos/OUT_OF_THE_WOODS.mp4"; break;
+        case 6:  movie = "videos/THE_TAVERN.mp4"; break;
+        case 8:  movie = "videos/THE_CHASE.mp4"; break;
+        case 10: movie = "videos/REUNION.mp4"; break;
+        case 12: movie = "videos/TIGER_ISLAND.mp4"; break;
+        case 13: movie = "videos/WE_MEET_AGAIN.mp4"; break;
+        case 14: movie = "videos/THE_CEREMONY.mp4"; break;
+    }
+    if (movie)
+    {
+        g_pApp->GetAudio()->StopAllSounds();
+        VPlayCutscene(movie);
+        if (m_pActiveVideo)
+        {
+            m_afterMovie = next;
+            return;
+        }
+    }
+
+    // Levels without a movie and platforms without a player advance normally.
+    IEventMgr::Get()->VQueueEvent(next);
+}
+
 void BaseGameLogic::VPlayCutscene(const std::string& videoSource)
 {
     LOG("Playing cutscene: " + videoSource);
@@ -619,8 +657,7 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
     int finishedLevelNumber = m_pCurrentLevel->GetLevelNumber();
     int nextLevelNumber = m_pCurrentLevel->GetLevelNumber() + 1;
 
-    // Level 11 is the last implemented level
-    if (nextLevelNumber <= 11)
+    if (nextLevelNumber <= g_pApp->GetDebugOptions()->lastImplementedLevel && nextLevelNumber <= LEVELS_COUNT)
     {
         // Add level entry if it doesn't exist
         if (!m_pGameSaveMgr->HasLevelSave(nextLevelNumber)) {
@@ -637,6 +674,9 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
                 case 9: levelName = "Pirate's Cove"; break;
                 case 10: levelName = "Cliffs"; break;
                 case 11: levelName = "Caverns"; break;
+                case 12: levelName = "Undersea Caves"; break;
+                case 13: levelName = "Tiger Island"; break;
+                case 14: levelName = "Temple"; break;
                 default: levelName = "Unknown"; break;
             }
             m_pGameSaveMgr->AddLevelEntry(nextLevelNumber, levelName);
@@ -942,6 +982,12 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
 
         case GameState_LoadingScoreScreen:
         {
+            // The finale has no score screen XML or subsequent level.
+            if (m_pCurrentLevel && m_pCurrentLevel->GetLevelNumber() == 14)
+            {
+                AdvanceAfterLevel(14);
+                return;
+            }
             VChangeState(GameState_ScoreScreen);
             break;
         }
@@ -991,21 +1037,26 @@ void BaseGameLogic::VOnUpdate(uint32 msDiff)
 
         case GameState_Cutscene:
         {
+            // The score screen has already released its process manager.
+            // Keep views and actors suspended until the transition completes.
             if (m_pActiveVideo)
             {
                 m_pActiveVideo->Update(msDiff / 1000.0f);
-                if (!m_pActiveVideo->IsPlaying())
-                {
-                    LOG("Cutscene finished.");
-                    m_pActiveVideo.reset();
-                    VChangeState(GameState_Menu); // For now, always go to menu
-                }
+                if (m_pActiveVideo->IsPlaying())
+                    return;
+                m_pActiveVideo.reset();
+            }
+            if (m_afterMovie)
+            {
+                IEventDataPtr next;
+                next.swap(m_afterMovie);
+                IEventMgr::Get()->VTriggerEvent(next);
             }
             else
             {
                 VChangeState(GameState_Menu);
             }
-            break;
+            return;
         }
 
         default:

@@ -62,6 +62,7 @@ public:
     virtual bool VLoadGame(const char* xmlLevelResource);
     virtual bool VLoadScoreScreen(const char* xmlScoreScreenResource);
     virtual bool VEnterMenu(const char* xmlMenuResource);
+    void AdvanceAfterLevel(int finishedLevel);
     virtual void VPlayCutscene(const std::string& videoSource);
     virtual void VSetProxy();
 
@@ -136,6 +137,7 @@ protected:
     shared_ptr<GameSaveMgr> m_pGameSaveMgr;
 
     shared_ptr<IGenericVideo> m_pActiveVideo;
+    IEventDataPtr m_afterMovie;
     bool m_replayingMovie = false;
 
     int m_SelectedLevel;
