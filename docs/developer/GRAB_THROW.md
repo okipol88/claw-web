@@ -37,3 +37,16 @@ to 10 HP at 146 pixels. Test a short throw against a wall and a long
 throw on clear ground. Both the thrown enemy and any liftable enemy
 directly struck take impact damage. Kegs still explode separately.
 A ledge drop costs 1 HP regardless of the previous charge.
+
+## Recovery after a throw
+
+Use a short Z tap on an officer with full health. Watch from the first
+floor contact. For two seconds the officer should remain on his back,
+move slightly and flicker. Walk past during that time. Check for no
+attack or contact damage. The normal hit reaction and AI resume after
+recovery. The enemy should be grabbable again.
+
+Try a throw into a wall above the floor. The officer should remain
+sideways while falling, take damage once and start recovery on landing.
+A lethal hit should proceed directly to death. A keg should explode
+without waiting. Restarting the level should clear any recovery in progress.

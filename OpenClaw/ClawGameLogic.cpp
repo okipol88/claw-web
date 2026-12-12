@@ -50,6 +50,17 @@ void DrawCarryFrame(const StrongActorPtr& actor, bool flying, uint32 elapsed)
     }
 }
 
+void ClearKnockdown(const StrongActorPtr& actor)
+{
+    auto* render = actor->GetRawComponent<ActorRenderComponent>();
+    if (!render) return;
+    render->SetKnockdown(0, 0);
+    // Resume the normal hit reaction that was suspended at impact.
+    auto* anim = actor->GetRawComponent<AnimationComponent>();
+    if (anim && anim->GetCurrentAnimation())
+        render->SetImage(anim->GetCurrentAnimation()->GetCurrentAnimationFrame()->imageName);
+}
+
 // Grip midpoint in pixels relative to the actor origin, facing right.
 // Offsets include the PID pivot. The tail and feather are outside the grip.
 Point Grip(uint32 image)
@@ -91,6 +102,7 @@ void ClawGameLogic::VChangeState(GameState newState)
         {
             if (auto actor = VGetActor(flight.actor).lock())
             {
+                if (flight.phase != ThrowPhase::Flying) ClearKnockdown(actor);
                 actor->SetCarriedOrThrown(false);
                 actor->GetPhysicsComponent()->RestoreGravityScale();
             }
@@ -246,35 +258,77 @@ void ClawGameLogic::UpdateThrows(uint32 msDiff)
         auto* health = actor ? actor->GetRawComponent<HealthComponent>() : nullptr;
         if (!health || health->GetHealth() <= 0)
         {
-            if (actor) actor->SetCarriedOrThrown(false);
+            if (actor)
+            {
+                if (it->phase != ThrowPhase::Flying) ClearKnockdown(actor);
+                actor->SetCarriedOrThrown(false);
+            }
             it = m_Throws.erase(it);
             continue;
         }
         it->elapsed += msDiff;
         DrawCarryFrame(actor, true, it->elapsed);
-        SDL_Rect area = m_pPhysics->VGetAABB(it->actor, true);
-        bool hit = m_pPhysics->VHasSolidContact(it->actor);
-        const auto impact = actor->GetPositionComponent()->GetPosition();
-        const int damage = it->dropped ? 1 : ThrowTuning::ImpactDamage(fabs(impact.x - it->releaseX));
-        const bool keg = actor->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
-        for (auto targetId : m_pPhysics->VGetGrabTargets(area))
+        if (it->phase == ThrowPhase::Flying)
         {
-            if (targetId == it->actor) continue;
-            auto target = VGetActor(targetId).lock();
-            auto* enemy = target ? target->GetRawComponent<EnemyAIComponent>() : nullptr;
-            auto* victim = target ? target->GetRawComponent<HealthComponent>() : nullptr;
-            if (!enemy || !enemy->CanBeLifted() || !victim || victim->GetHealth() <= 0) continue;
-            if (target->IsCarriedOrThrown()) continue;
-            victim->AddHealth(-damage, DamageType_None,
-                              target->GetPositionComponent()->GetPosition(), it->source);
-            hit = true;
-        }
-        if (!hit) { ++it; continue; }
+            SDL_Rect area = m_pPhysics->VGetAABB(it->actor, true);
+            bool hit = m_pPhysics->VHasSolidContact(it->actor);
+            const auto impact = actor->GetPositionComponent()->GetPosition();
+            const int damage = it->dropped ? 1 : ThrowTuning::ImpactDamage(fabs(impact.x - it->releaseX));
+            const bool keg = actor->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+            for (auto targetId : m_pPhysics->VGetGrabTargets(area))
+            {
+                if (targetId == it->actor) continue;
+                auto target = VGetActor(targetId).lock();
+                auto* enemy = target ? target->GetRawComponent<EnemyAIComponent>() : nullptr;
+                auto* victim = target ? target->GetRawComponent<HealthComponent>() : nullptr;
+                if (!enemy || !enemy->CanBeLifted() || !victim || victim->GetHealth() <= 0) continue;
+                if (target->IsCarriedOrThrown()) continue;
+                victim->AddHealth(-damage, DamageType_None,
+                                  target->GetPositionComponent()->GetPosition(), it->source);
+                hit = true;
+            }
+            if (!hit) { ++it; continue; }
 
-        actor->SetCarriedOrThrown(false);
-        actor->GetPhysicsComponent()->RestoreGravityScale();
-        health->AddHealth(keg ? -1 : -damage, DamageType_None, impact, it->source);
-        it = m_Throws.erase(it);
+            actor->GetPhysicsComponent()->RestoreGravityScale();
+            health->AddHealth(keg ? -1 : -damage, DamageType_None, impact, it->source);
+            if (keg || health->GetHealth() <= 0)
+            {
+                actor->SetCarriedOrThrown(false);
+                it = m_Throws.erase(it);
+                continue;
+            }
+            // Hide the standing hit reaction until recovery.
+            it->phase = ThrowPhase::FallingAfterHit;
+            DrawCarryFrame(actor, true, it->elapsed);
+        }
+
+        // A wall or another enemy can stop a throw in midair. Only
+        // count time on supporting ground, and never apply damage twice.
+        if (!m_pPhysics->VHasSolidContact(it->actor, true))
+        {
+            if (auto* render = actor->GetRawComponent<ActorRenderComponent>())
+                render->SetKnockdown(0, 0);
+            it->phase = ThrowPhase::FallingAfterHit;
+        }
+        else
+        {
+            if (it->phase == ThrowPhase::FallingAfterHit)
+            {
+                it->elapsed = 0;
+                it->phase = ThrowPhase::KnockedDown;
+                m_pPhysics->SetVelocity(it->actor, Point(0, 0));
+            }
+            if (it->elapsed >= ThrowTuning::KnockdownMs)
+            {
+                ClearKnockdown(actor);
+                actor->SetCarriedOrThrown(false);
+                it = m_Throws.erase(it);
+                continue;
+            }
+            if (auto* render = actor->GetRawComponent<ActorRenderComponent>())
+                render->SetKnockdown(int(actor->GetPhysicsComponent()->GetBodyHeight() / 2), it->elapsed);
+        }
+        ++it;
     }
 }
 

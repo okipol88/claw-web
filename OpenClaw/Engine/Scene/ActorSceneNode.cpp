@@ -75,6 +75,18 @@ void SDL2ActorSceneNode::VRender(Scene* pScene)
         actorImage->GetHeight()
     };
 
+    const bool down = arc->GetFloorOffset() > 0;
+    if (down)
+    {
+        // The officer's thrown ANI has one still frame. Rock the shoulders
+        // and kick the legs in short bursts while keeping the back grounded.
+        static constexpr int kicks[] = {0, 3, 5, 2, 0, 0, 2, 4, 1, 0};
+        const int kick = kicks[(arc->GetKnockdownTime() / 50) % 10];
+        renderRect.h -= kick;
+        renderRect.x += (arc->IsMirrored() ? -1 : 1) * (kick / 2);
+        renderRect.y = int(renderPos.y) + arc->GetFloorOffset() - renderRect.h - cameraRect.y;
+    }
+
     // Do not render anything which is not seen
     if (renderRect.x > cameraRect.w ||
         renderRect.y > cameraRect.h ||
@@ -84,7 +96,8 @@ void SDL2ActorSceneNode::VRender(Scene* pScene)
     }
 
     RenderBackend* renderer = pScene->GetRenderer();
-    renderer->SetAlphaMod(actorImage->GetTexture(), arc->GetAlpha());
+    const bool flash = down && (arc->GetKnockdownTime() % 250 < 55);
+    renderer->SetAlphaMod(actorImage->GetTexture(), flash ? arc->GetAlpha() / 2 : arc->GetAlpha());
 
     SDL_Color colorMod = arc->GetColorMod();
     renderer->SetColorMod(actorImage->GetTexture(), colorMod.r, colorMod.g, colorMod.b);

@@ -70,7 +70,7 @@ public:
 
     virtual SDL_Rect VGetAABB(uint32_t actorId, bool discardSensors) override;
     virtual std::vector<uint32_t> VGetGrabTargets(const SDL_Rect& area) override;
-    virtual bool VHasSolidContact(uint32_t actorId) override;
+    virtual bool VHasSolidContact(uint32_t actorId, bool floorOnly = false) override;
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) override;
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32 filterMask) override;
@@ -208,7 +208,7 @@ public:
 
     virtual SDL_Rect VGetAABB(uint32_t actorId, bool discardSensors) override  { return{ 0, 0, 0, 0 }; }
     virtual std::vector<uint32_t> VGetGrabTargets(const SDL_Rect& area) override { return {}; }
-    virtual bool VHasSolidContact(uint32_t actorId) override { return false; }
+    virtual bool VHasSolidContact(uint32_t actorId, bool floorOnly = false) override { return false; }
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) { return false; }
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32 filterMask) override { return RaycastResult(); }

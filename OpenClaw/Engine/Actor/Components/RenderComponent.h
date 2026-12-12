@@ -79,6 +79,14 @@ public:
     weak_ptr<Image> GetCurrentImage();
     void SetImage(std::string imageName);
 
+    // Visual only. The physics body stays upright for stable ground contacts.
+    void SetKnockdown(int floorOffset, unsigned elapsed)
+    {
+        m_FloorOffset = floorOffset;
+        m_KnockdownTime = elapsed;
+    }
+    int GetFloorOffset() const { return m_FloorOffset; }
+    unsigned GetKnockdownTime() const { return m_KnockdownTime; }
     void SetUpperBodyLean(int pixels) { m_UpperBodyLean = pixels; }
     int GetUpperBodyLean() const { return m_UpperBodyLean; }
     void SetMirrored(bool mirrored) { m_IsMirrored = mirrored; }
@@ -106,6 +114,8 @@ protected:
 
 private:
     bool m_IsVisible;
+    int m_FloorOffset = 0;
+    unsigned m_KnockdownTime = 0;
     int m_UpperBodyLean = 0;
     bool m_IsMirrored;
     bool m_IsInverted;

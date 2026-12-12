@@ -2,6 +2,7 @@
 
 namespace ThrowTuning
 {
+constexpr unsigned KnockdownMs = 2000;
 constexpr unsigned FullChargeMs = 3000;
 
 // Frame 44 already leans five pixels farther back than the upright grip.

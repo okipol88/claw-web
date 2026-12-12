@@ -1275,7 +1275,7 @@ std::vector<uint32_t> ClawPhysics::VGetGrabTargets(const SDL_Rect& area)
     return query.ids;
 }
 
-bool ClawPhysics::VHasSolidContact(uint32_t actorId)
+bool ClawPhysics::VHasSolidContact(uint32_t actorId, bool floorOnly)
 {
     auto* body = FindBox2DBody(actorId);
     for (auto* edge = body ? body->GetContactList() : nullptr; edge; edge = edge->next)
@@ -1283,7 +1283,15 @@ bool ClawPhysics::VHasSolidContact(uint32_t actorId)
         auto* contact = edge->contact;
         if (contact->IsEnabled() && contact->IsTouching() &&
             !contact->GetFixtureA()->IsSensor() && !contact->GetFixtureB()->IsSensor())
-            return true;
+        {
+            if (!floorOnly) return true;
+            // Box2D points from A to B. In game coordinates +Y is down.
+            b2WorldManifold manifold;
+            contact->GetWorldManifold(&manifold);
+            const float down = contact->GetFixtureA()->GetBody() == body
+                ? manifold.normal.y : -manifold.normal.y;
+            if (down > 0.5f) return true;
+        }
     }
     return false;
 }

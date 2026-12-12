@@ -50,6 +50,7 @@ private:
     bool m_ReleaseQueued = false;
     bool m_SettlingFromKeg = false;
     Point m_GrabOrigin;
+    enum class ThrowPhase { Flying, FallingAfterHit, KnockedDown };
     struct Throw
     {
         uint32 actor;
@@ -57,6 +58,7 @@ private:
         double releaseX;
         bool dropped;
         uint32 elapsed = 0;
+        ThrowPhase phase = ThrowPhase::Flying;
     };
     std::vector<Throw> m_Throws;
 

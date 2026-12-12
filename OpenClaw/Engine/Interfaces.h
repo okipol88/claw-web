@@ -599,7 +599,7 @@ public:
 
     virtual SDL_Rect VGetAABB(uint32_t actorId, bool discardSensors) = 0;
     virtual std::vector<uint32_t> VGetGrabTargets(const SDL_Rect& area) = 0;
-    virtual bool VHasSolidContact(uint32_t actorId) = 0;
+    virtual bool VHasSolidContact(uint32_t actorId, bool floorOnly = false) = 0;
     virtual bool VIsActorOverlap(uint32_t actorId, FixtureType overlapType) = 0;
 
     virtual RaycastResult VRayCast(const Point& fromPoint, const Point& toPoint, uint32_t filterMask) = 0;
