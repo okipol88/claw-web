@@ -1,4 +1,4 @@
-"""Convert the ten Smacker streams of a local Claw CD archive for Replay Movies."""
+"""Convert the Smacker streams of a local Claw CD archive for Replay Movies."""
 import argparse
 import mmap
 from pathlib import Path
@@ -8,8 +8,9 @@ import struct
 import subprocess
 import tempfile
 
-NAMES = ("COMBINED", "INTRO", "ESCAPE", "OUT_OF_THE_WOODS", "THE_TAVERN",
-         "THE_CHASE", "REUNION", "TIGER_ISLAND", "WE_MEET_AGAIN", "THE_CEREMONY")
+NAMES = ("MONOLITH", "INTRO", "ESCAPE", "OUT_OF_THE_WOODS", "THE_TAVERN",
+         "THE_CHASE", "REUNION", "TIGER_ISLAND", "WE_MEET_AGAIN", "THE_CEREMONY",
+         "GAMEPLAY", "SHIP")
 
 
 def streams(data):
@@ -22,7 +23,7 @@ def streams(data):
         table = pos + 104
         if table > len(data):
             break
-        w, h, count, rate, flags = struct.unpack_from("<IIIiI", data, start)
+        w, h, count, _, flags = struct.unpack_from("<IIIiI", data, start)
         if not (0 < w <= 4096 and 0 < h <= 4096 and 0 < count <= 200000):
             continue
         count += flags & 1  # optional loop frame
@@ -44,14 +45,29 @@ def convert(data, bounds, dest):
         output = Path(tmp) / "clip.mp4"
         with source.open("wb") as file:
             file.write(memoryview(data)[start:end])
+        vf = ("scale=640:480:flags=neighbor,setsar=1" if bounds[2:] == (640, 240)
+              else "pad=ceil(iw/2)*2:ceil(ih/2)*2")
         subprocess.run([
             "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-f", "smk",
             "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
-            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
+            "-vf", vf, "-pix_fmt", "yuv420p",
             "-c:v", "libx264", "-crf", "19", "-c:a", "aac", "-b:a", "160k",
             "-movflags", "+faststart", str(output)
         ], check=True)
         output.replace(dest)
+
+
+def combine(folder):
+    # The first stream is a publisher logo. Combined Cutscenes is a playlist.
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        playlist = Path(tmp) / "story.txt"
+        playlist.write_text("".join(f"file ../{name}.mp4\n" for name in NAMES[1:10]))
+        output = Path(tmp) / "combined.mp4"
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-f", "concat", "-safe", "0",
+            "-i", str(playlist), "-c", "copy", "-movflags", "+faststart", str(output)
+        ], check=True)
+        output.replace(folder / "COMBINED.mp4")
 
 
 def main():
@@ -65,21 +81,33 @@ def main():
         clips = list(streams(data))
         for i, (start, end, w, h) in enumerate(clips):
             print(f"{i:02}  offset {start}  {end-start} bytes  {w}x{h}")
-        if len(clips) != len(NAMES):
-            parser.error(f"Found {len(clips)} streams, expected 10. Cannot safely assign names.")
         if args.list:
             return
+        if len(clips) not in (10, 12):
+            parser.error(f"Found {len(clips)} streams, expected 10 or 12. Cannot safely assign names.")
+        if len(clips) == 10 and clips[0][2:] == (640, 240) and clips[-1][1] < len(data) - 4096:
+            parser.error("Unexpected data after stream 10. Check for an incomplete archive.")
         if not shutil.which("ffmpeg"):
             parser.error("Install FFmpeg with libx264 and AAC support.")
         args.folder.mkdir(parents=True, exist_ok=True)
-        jobs = [(clip, args.folder / (name + ".mp4")) for name, clip in zip(NAMES, clips)
-                if not args.intro_only or name == "INTRO"]
-        for _, path in jobs:
+        jobs = []
+        for i, clip in enumerate(clips):
+            if args.intro_only and i != 1:
+                continue
+            folder = args.folder if 1 <= i <= 9 else args.folder / "extras"
+            jobs.append((clip, folder / (NAMES[i] + ".mp4")))
+        paths = [path for _, path in jobs]
+        if not args.intro_only:
+            paths.append(args.folder / "COMBINED.mp4")
+        for path in paths:
             if path.exists():
                 parser.error(f"{path} exists. Choose a new output directory.")
         for clip, path in jobs:
             print(f"Converting {path}", flush=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             convert(data, clip, path)
+        if not args.intro_only:
+            combine(args.folder)
 
 
 if __name__ == "__main__":

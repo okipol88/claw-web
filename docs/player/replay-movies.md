@@ -43,7 +43,10 @@ Add `--intro-only` to the second command for a quick test in a separate director
 Preview the results before copying them into the web server's `videos/` folder.
 Keep CLAW.FEC outside the web root. No conversion runs in the browser.
 
-The tool assumes the ten-stream CD order used by ReClaw and the original menu
-artwork, with Introduction at index 1. It refuses other stream counts and
-existing destination files. Test coverage uses synthetic Smacker streams.
-Language follows the source audio. The tool does not translate or identify it.
+The tested CD archive contains 12 streams. Stream 0 is the Monolith logo,
+streams 1 through 9 are the story, and streams 10 and 11 are silent extras.
+The converter builds COMBINED.mp4 from the nine story clips without re-encoding.
+It saves the logo and any silent clips in an extras subdirectory. Only the ten
+top-level MP4 files are needed on the server. A ten-stream variant without
+the last two clips is also accepted, based on the same ordering.
+Language follows the source audio. Existing files are protected from replacement.
