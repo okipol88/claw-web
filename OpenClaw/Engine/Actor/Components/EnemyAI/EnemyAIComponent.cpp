@@ -369,6 +369,9 @@ BaseEnemyAIStateComponent* EnemyAIComponent::GetState(EnemyAIState state)
 bool EnemyAIComponent::CanBeLifted()
 {
     if (m_bDead || !HasState(EnemyAIState_Patrolling)) return false;
+    auto* anim = m_pOwner->GetRawComponent<AnimationComponent>();
+    if (!anim || !anim->FindAnimation("thrown") ||
+        (!anim->FindAnimation("lifted2") && !anim->FindAnimation("lifted"))) return false;
     for (const auto& state : m_StateMap)
         if (dynamic_cast<BaseBossAIStateComponennt*>(state.second)) return false;
     return true;

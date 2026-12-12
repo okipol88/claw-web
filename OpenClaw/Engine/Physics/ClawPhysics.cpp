@@ -1259,7 +1259,8 @@ std::vector<uint32_t> ClawPhysics::VGetGrabTargets(const SDL_Rect& area)
             // Capsule sub-fixtures have no fixture user data. Read the primary
             // body type from the actor definition for both capsules and boxes.
             auto type = actor->GetPhysicsComponent()->GetFixtureType();
-            if (type != FixtureType_EnemyAI && type != FixtureType_PowderKeg) return true;
+            if (type != FixtureType_EnemyAI && type != FixtureType_PowderKeg &&
+                type != FixtureType_Crate) return true;
 
             b2AABB actual;
             fixture->GetShape()->ComputeAABB(&actual, fixture->GetBody()->GetTransform(), 0);

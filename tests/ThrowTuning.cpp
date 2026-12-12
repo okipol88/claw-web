@@ -16,3 +16,14 @@ int main()
         assert(ImpactDamage(i) <= 10);
     }
 }
+
+static_assert(ThrowTuning::KnockdownMs == 2000);
+static_assert(!ThrowTuning::HiddenDuringKnockdown(0));
+static_assert(ThrowTuning::HiddenDuringKnockdown(175));
+static_assert(!ThrowTuning::HiddenDuringKnockdown(200));
+static_assert(!ThrowTuning::HiddenDuringKnockdown(2000));
+static_assert(ThrowTuning::LaunchSpeed(true, 0) > ThrowTuning::LaunchSpeed(false, 0));
+static_assert(ThrowTuning::LaunchSpeed(false, 3000) == 3 * ThrowTuning::LaunchSpeed(false, 0));
+static_assert(ThrowTuning::LaunchSpeed(true, 5000) == ThrowTuning::LaunchSpeed(true, 3000));
+static_assert(ThrowTuning::RecoilSpeed(-10, 4) == -ThrowTuning::RecoilSpeed(10, 4));
+static_assert(ThrowTuning::RecoilSpeed(1, 10) > ThrowTuning::RecoilSpeed(1, 2));

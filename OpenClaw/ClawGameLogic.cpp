@@ -142,7 +142,9 @@ void ClawGameLogic::BeginGrab(uint32 playerId)
         auto* health = actor->GetRawComponent<HealthComponent>();
         if (!health || health->GetHealth() <= 0) continue;
 
-        const bool isKeg = actor->GetPhysicsComponent()->GetFixtureType() == FixtureType_PowderKeg;
+        const auto type = actor->GetPhysicsComponent()->GetFixtureType();
+        if (type == FixtureType_Crate) continue; // impact only
+        const bool isKeg = type == FixtureType_PowderKeg;
         const SDL_Rect targetBounds = m_pPhysics->VGetAABB(id, true);
         if (!SDL_HasIntersection(&targetBounds, isKeg ? &kegReach : &enemyReach)) continue;
         auto* enemy = actor->GetRawComponent<EnemyAIComponent>();
@@ -215,7 +217,7 @@ void ClawGameLogic::ReleaseHeld(Release reason)
     const bool targetAlive = health && health->GetHealth() > 0;
     const bool launch = reason == Release::Toss && targetAlive && claw && claw->CanGrabObject();
     m_ReleaseQueued = false;
-    const double charge = double(m_ChargeMs) / kThrowChargeMs;
+    const auto chargeMs = m_ChargeMs;
     m_ChargeMs = 0;
     if (claw)
     {
@@ -242,8 +244,7 @@ void ClawGameLogic::ReleaseHeld(Release reason)
     }
     // Keep the lift similar at all charges. At full charge the throw travels
     // about three times as far as a tap on level ground.
-    const double shortSpeed = isKeg ? 1.4 : 1.1;
-    const double horizontalSpeed = shortSpeed * (1.0 + 2.0 * charge);
+    const double horizontalSpeed = ThrowTuning::LaunchSpeed(isKeg, chargeMs);
     // Approximate the clip's 0.28 s (keg) and 0.25 s (enemy) rise times.
     m_pPhysics->VSetGravityScale(id, isKeg ? 3.0f : 2.7f);
     m_pPhysics->SetVelocity(id, Point(left ? -horizontalSpeed : horizontalSpeed,
@@ -252,6 +253,9 @@ void ClawGameLogic::ReleaseHeld(Release reason)
 
 void ClawGameLogic::UpdateThrows(uint32 msDiff)
 {
+    // Health callbacks may remove bodies. Query IDs first and defer new
+    // flights so the active vector and its iterators stay valid.
+    std::vector<Throw> secondary;
     for (auto it = m_Throws.begin(); it != m_Throws.end(); )
     {
         auto actor = VGetActor(it->actor).lock();
@@ -279,13 +283,36 @@ void ClawGameLogic::UpdateThrows(uint32 msDiff)
             {
                 if (targetId == it->actor) continue;
                 auto target = VGetActor(targetId).lock();
-                auto* enemy = target ? target->GetRawComponent<EnemyAIComponent>() : nullptr;
-                auto* victim = target ? target->GetRawComponent<HealthComponent>() : nullptr;
-                if (!enemy || !enemy->CanBeLifted() || !victim || victim->GetHealth() <= 0) continue;
-                if (target->IsCarriedOrThrown()) continue;
-                victim->AddHealth(-damage, DamageType_None,
-                                  target->GetPositionComponent()->GetPosition(), it->source);
+                if (!target || target->IsCarriedOrThrown()) continue;
+                auto* victim = target->GetRawComponent<HealthComponent>();
+                if (!victim || victim->GetHealth() <= 0) continue;
+                const auto type = target->GetPhysicsComponent()->GetFixtureType();
+                const auto targetPos = target->GetPositionComponent()->GetPosition();
+                if (type == FixtureType_Crate || type == FixtureType_PowderKeg)
+                {
+                    if (it->dropped) continue;
+                    // Let the normal death observers handle debris, loot and
+                    // explosions. An enemy can pass through several crates.
+                    victim->AddHealth(-victim->GetHealth(), DamageType_None, targetPos, it->source);
+                    if (keg || type == FixtureType_PowderKeg) hit = true;
+                    continue;
+                }
+                auto* enemy = target->GetRawComponent<EnemyAIComponent>();
+                if (!enemy || !enemy->CanBeLifted()) continue;
+                const int before = victim->GetHealth();
+                victim->AddHealth(-damage, DamageType_None, targetPos, it->source);
                 hit = true;
+                if (!it->dropped && victim->GetHealth() > 0 && victim->GetHealth() < before)
+                {
+                    target->SetCarriedOrThrown(true);
+                    DrawCarryFrame(target, true, 0);
+                    const double dx = targetPos.x - impact.x;
+                    const double speed = ThrowTuning::RecoilSpeed(dx ? dx : impact.x - it->releaseX, damage);
+                    m_pPhysics->VSetGravityScale(targetId, 2.7f);
+                    m_pPhysics->SetVelocity(targetId, Point(speed, -5.2));
+                    secondary.push_back({targetId, it->source, targetPos.x, false, 0,
+                                         ThrowPhase::FallingAfterHit});
+                }
             }
             if (!hit) { ++it; continue; }
 
@@ -314,6 +341,7 @@ void ClawGameLogic::UpdateThrows(uint32 msDiff)
         {
             if (it->phase == ThrowPhase::FallingAfterHit)
             {
+                actor->GetPhysicsComponent()->RestoreGravityScale();
                 it->elapsed = 0;
                 it->phase = ThrowPhase::KnockedDown;
                 m_pPhysics->SetVelocity(it->actor, Point(0, 0));
@@ -330,6 +358,7 @@ void ClawGameLogic::UpdateThrows(uint32 msDiff)
         }
         ++it;
     }
+    m_Throws.insert(m_Throws.end(), secondary.begin(), secondary.end());
 }
 
 void ClawGameLogic::VOnUpdate(uint32 msDiff)

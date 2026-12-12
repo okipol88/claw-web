@@ -1,4 +1,5 @@
 #include "Scene.h"
+#include "../../ThrowTuning.h"
 #include "ActorSceneNode.h"
 #include "../Actor/Components/RenderComponent.h"
 #include "../Graphics2D/Image.h"
@@ -78,6 +79,7 @@ void SDL2ActorSceneNode::VRender(Scene* pScene)
     const bool down = arc->GetFloorOffset() > 0;
     if (down)
     {
+        if (ThrowTuning::HiddenDuringKnockdown(arc->GetKnockdownTime())) return;
         // The officer's thrown ANI has one still frame. Rock the shoulders
         // and kick the legs in short bursts while keeping the back grounded.
         static constexpr int kicks[] = {0, 3, 5, 2, 0, 0, 2, 4, 1, 0};
@@ -96,8 +98,7 @@ void SDL2ActorSceneNode::VRender(Scene* pScene)
     }
 
     RenderBackend* renderer = pScene->GetRenderer();
-    const bool flash = down && (arc->GetKnockdownTime() % 250 < 55);
-    renderer->SetAlphaMod(actorImage->GetTexture(), flash ? arc->GetAlpha() / 2 : arc->GetAlpha());
+    renderer->SetAlphaMod(actorImage->GetTexture(), arc->GetAlpha());
 
     SDL_Color colorMod = arc->GetColorMod();
     renderer->SetColorMod(actorImage->GetTexture(), colorMod.r, colorMod.g, colorMod.b);
