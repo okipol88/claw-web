@@ -7,7 +7,7 @@
 // share the origin's Cache Storage, and a version bump in one environment
 // would run activate -> caches.keys() -> delete the OTHER environment's cache.
 // registration.scope is the source of truth; fall back to the SW's own path.
-const CACHE_VERSION = "v38";
+const CACHE_VERSION = "v39-grab-throw";
 const SCOPE_PATH = (function () {
   try {
     return new URL(self.registration.scope).pathname;
@@ -130,6 +130,31 @@ self.addEventListener("fetch", (event) => {
   const path = url.pathname.toLowerCase();
   if (HANDS_OFF.some((ext) => path.endsWith(ext)) || path.includes("assets.zip")) {
     return; // browser handles it natively
+  }
+
+  // The generated JS contains addresses from its matching WASM build.
+  // Revalidate it on every online boot, even when sw.js did not change.
+  if (path === SCOPE_PATH.toLowerCase() + "openclaw.js") {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      let response;
+      try {
+        response = await fetch(req, { cache: "no-cache" });
+      } catch (error) {
+        const offline = await cache.match(req);
+        if (offline) return offline;
+        throw error;
+      }
+      if (response.ok && response.type === "basic") {
+        try {
+          await cache.put(req, response.clone());
+        } catch (error) {
+          console.warn("[SW] Could not cache game loader", error);
+        }
+      }
+      return response;
+    })());
+    return;
   }
 
   // Cache-first for the shell; fall back to network and cache the result.
