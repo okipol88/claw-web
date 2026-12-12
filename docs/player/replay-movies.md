@@ -28,3 +28,22 @@ The intro is also attempted on startup. If autoplay is blocked, click or press E
 3. Skip with Esc or tap. Verify that Introduction remains selected and menu music returns.
 4. Replay and let the clip finish. Verify the same menu returns. Press Esc to go back to the main menu.
 5. Reload with the intro installed. Skip the startup video and check that the main menu opens.
+
+## Convert your CD archive offline
+
+Use Python 3.8+ and FFmpeg with Smacker decoding, libx264 and AAC.
+From the repository root, choose an empty output directory.
+
+```sh
+python3 tools/extract_claw_movies.py /path/to/CLAW.FEC --list
+python3 tools/extract_claw_movies.py /path/to/CLAW.FEC videos-en
+```
+
+Add `--intro-only` to the second command for a quick test in a separate directory.
+Preview the results before copying them into the web server's `videos/` folder.
+Keep CLAW.FEC outside the web root. No conversion runs in the browser.
+
+The tool assumes the ten-stream CD order used by ReClaw and the original menu
+artwork, with Introduction at index 1. It refuses other stream counts and
+existing destination files. Test coverage uses synthetic Smacker streams.
+Language follows the source audio. The tool does not translate or identify it.
