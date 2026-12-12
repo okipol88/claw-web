@@ -259,9 +259,10 @@ let clawRezData = null;
 // because there is no network — because Safari cannot instantiateStreaming a
 // Service-Worker-served WASM response, so the SW leaves them hands-off and we
 // own their offline availability here.
+const binaryUrl = window.gameAssetUrl || ((name) => name);
 const GAME_BINARIES = [
-  { name: 'openclaw.wasm' },
-  { name: 'openclaw.data' },
+  { name: binaryUrl('openclaw.wasm') },
+  { name: binaryUrl('openclaw.data') },
 ];
 
 // Feed cached binary bytes to Emscripten so it never hits the network. Only
@@ -269,8 +270,8 @@ const GAME_BINARIES = [
 // Module.wasmBinary forces the slower non-streaming compile and holds the whole
 // wasm in memory, so we deliberately do NOT do this online.
 async function feedBinariesFromCache() {
-  const wasmBlob = await assetStorage.getFile('openclaw.wasm');
-  const dataBlob = await assetStorage.getFile('openclaw.data');
+  const wasmBlob = await assetStorage.getFile(GAME_BINARIES[0].name);
+  const dataBlob = await assetStorage.getFile(GAME_BINARIES[1].name);
   if (!wasmBlob || !dataBlob) return false;
 
   const M = window.Module;

@@ -1247,12 +1247,25 @@
     <script type="text/javascript">
       var loadingElement = document.getElementById("loading");
 
+      // Keep the generated loader, WASM and packaged data on one cache key.
+      function gameAssetUrl(name) {
+        return name + "?build=grab-9.2-e5e251e0";
+      }
+
       // Emscripten structure
       var Module = {
+        locateFile: function (name, prefix) {
+          return prefix + (/^openclaw\.(wasm|data)$/.test(name) ? gameAssetUrl(name) : name);
+        },
         // If the WASM runtime aborts (e.g. bad CLAW.REZ that passed the size
         // check), surface the recovery overlay instead of a dead black screen.
         onAbort: function (what) {
           console.error('[Game] Aborted:', what);
+          if (/LinkError|function import requires a callable/i.test(String(what))) {
+            document.querySelector('#loadError p').textContent =
+              'The game loader and WebAssembly could not link. Check that the server has matching files, then reload. Your CLAW.REZ can stay in place.';
+            document.getElementById('loadErrorClearBtn').hidden = true;
+          }
           if (window.showLoadError) window.showLoadError();
         },
         // Canvas dimensions are dynamic based on fullscreen state
@@ -1323,7 +1336,7 @@
         })(),
 
         dataFileDownloads: {
-          "openclaw.data": {
+          [gameAssetUrl("openclaw.data")]: {
             total: 0,
             loaded: 0,
           },
@@ -1335,7 +1348,7 @@
             // (IndexedDB / the embedded data package), not the network. total
             // is 0 until the data package reports progress, so guard the divide
             // to avoid showing "NaN%".
-            var dl = Module.dataFileDownloads["openclaw.data"];
+            var dl = Module.dataFileDownloads[gameAssetUrl("openclaw.data")];
             if (dl && dl.total > 0) {
               var progress = ((dl.loaded / dl.total) * 100) | 0;
               loadingElement.innerHTML =
@@ -1357,7 +1370,7 @@
         var script = document.createElement("script");
         script.async = !0;
         script.type = "text/javascript";
-        script.src = "openclaw.js";
+        script.src = gameAssetUrl("openclaw.js");
         script.onerror = function (t) {
           console.error("Script Error");
           console.error(t);
