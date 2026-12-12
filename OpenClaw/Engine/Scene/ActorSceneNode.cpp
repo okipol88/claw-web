@@ -125,7 +125,28 @@ void SDL2ActorSceneNode::VRender(Scene* pScene)
         }
     }
     renderer->SetDrawClass(m_DrawClass);
-    renderer->Copy(actorImage->GetTexture(), NULL, RBRectFrom(renderRect),
-        arc->IsMirrored() ? RBFlip::Horizontal : RBFlip::None);
+    const auto flip = arc->IsMirrored() ? RBFlip::Horizontal : RBFlip::None;
+    const int lean = arc->GetUpperBodyLean();
+    if (lean == 0)
+    {
+        renderer->Copy(actorImage->GetTexture(), nullptr, RBRectFrom(renderRect), flip);
+    }
+    else
+    {
+        // Draw contiguous pixel bands. Keep the hands together at the top
+        // and taper the offset to zero at the belt, leaving the legs fixed.
+        const int pivot = renderRect.h * 3 / 5;
+        const int hands = renderRect.h / 8;
+        int y = 0;
+        for (int shift = lean; shift >= 0; --shift)
+        {
+            const int end = shift ? hands + (pivot - hands) * (lean - shift) / lean : renderRect.h;
+            const int dx = arc->IsMirrored() ? shift : -shift;
+            const RBRect src{0, y, renderRect.w, end - y};
+            const RBRect dst{renderRect.x + dx, renderRect.y + y, src.w, src.h};
+            renderer->Copy(actorImage->GetTexture(), &src, dst, flip);
+            y = end;
+        }
+    }
     renderer->SetDrawClass(0);
 }

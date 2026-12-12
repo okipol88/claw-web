@@ -50,7 +50,14 @@ private:
     bool m_ReleaseQueued = false;
     bool m_SettlingFromKeg = false;
     Point m_GrabOrigin;
-    struct Throw { uint32 actor; uint32 source; uint32 elapsed = 0; };
+    struct Throw
+    {
+        uint32 actor;
+        uint32 source;
+        double releaseX;
+        bool dropped;
+        uint32 elapsed = 0;
+    };
     std::vector<Throw> m_Throws;
 
     void RegisterAllDelegates();

@@ -23,3 +23,17 @@ of kegs is just before the ladder. Officers patrol the platforms above it.
    Removing a supporting keg allows only a short descent in place.
 7. Test a new grab after landing. Confirm attack, jump, level restart
    and respawn still work without a stuck held actor.
+
+## Charge and impact
+
+While stationary, compare the grip at 0.5, 1.5 and 3 seconds. The torso
+leans progressively farther back, feet remain fixed and the held sprite
+follows the hands. Walking resumes the original carry cycle. Release while
+walking to see the charged pose before the throw.
+
+Measure horizontal displacement from release to first impact in world
+pixels. A throw costs 2 HP plus 1 per complete 12 pixels beyond 50, up
+to 10 HP at 146 pixels. Test a short throw against a wall and a long
+throw on clear ground. Both the thrown enemy and any liftable enemy
+directly struck take impact damage. Kegs still explode separately.
+A ledge drop costs 1 HP regardless of the previous charge.

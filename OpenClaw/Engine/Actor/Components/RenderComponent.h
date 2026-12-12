@@ -79,6 +79,8 @@ public:
     weak_ptr<Image> GetCurrentImage();
     void SetImage(std::string imageName);
 
+    void SetUpperBodyLean(int pixels) { m_UpperBodyLean = pixels; }
+    int GetUpperBodyLean() const { return m_UpperBodyLean; }
     void SetMirrored(bool mirrored) { m_IsMirrored = mirrored; }
 
     inline void SetVisible(bool visible) { m_IsVisible = visible; }
@@ -104,6 +106,7 @@ protected:
 
 private:
     bool m_IsVisible;
+    int m_UpperBodyLean = 0;
     bool m_IsMirrored;
     bool m_IsInverted;
     int m_Alpha;
